@@ -1,0 +1,20 @@
+[Unit]
+Description=LumenOS UI (on-mirror display)
+# Runs as a Wayland client on the Mirror compositor. Adjust the compositor
+# unit name to match the image (e.g. weston.service / cog / the LumenOS target).
+After=weston.service
+Requires=weston.service
+
+[Service]
+Type=simple
+Environment=QT_QPA_PLATFORM=wayland
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+# Keep the GLES2/etnaviv path explicit if needed on-device:
+# Environment=QT_QUICK_BACKEND=
+ExecStart=/usr/bin/lumenos-ui
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

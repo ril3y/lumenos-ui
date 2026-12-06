@@ -1,0 +1,12 @@
+# build output
+/build/
+/build-*/
+# Qt / CMake junk
+*.user
+CMakeCache.txt
+CMakeFiles/
+.qtc_clangd/
+*.autosave
+# editor
+.vscode/
+.idea/
