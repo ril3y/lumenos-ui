@@ -1,0 +1,60 @@
+name: release
+
+# Push a tag like v1.2.3 to publish a UI release. v1.2.3-beta.1 publishes a
+# prerelease (not picked up by the stable channel's releases/latest URL).
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: UI tests
+        run: node --test tests/*.test.js
+      - name: Release tooling tests
+        run: python3 -m unittest discover -s release -p 'test_*.py' -v
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build artifact and manifest
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python3 release/build.py --version "$version" --out dist --source-commit "$GITHUB_SHA"
+          channel=stable
+          case "$version" in *-*) channel=beta ;; esac
+          python3 release/channel.py --manifest "dist/lumenos-ui-$version.manifest.json" \
+            --repo "$GITHUB_REPOSITORY" --channel "$channel" --out "dist/ui-$channel.json"
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+      - name: Sign channel file
+        env:
+          LUMENOS_UPDATE_SIGNING_KEY: ${{ secrets.LUMENOS_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$LUMENOS_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::LUMENOS_UPDATE_SIGNING_KEY secret is not set; devices will refuse an unsigned channel"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$LUMENOS_UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/signing_key"
+          sh release/sign.sh "$RUNNER_TEMP/signing_key" "dist/ui-$CHANNEL.json"
+          rm -f "$RUNNER_TEMP/signing_key"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          [ "$CHANNEL" = beta ] && flags="--prerelease"
+          gh release create "$GITHUB_REF_NAME" dist/* --title "LumenOS UI $GITHUB_REF_NAME" --generate-notes $flags

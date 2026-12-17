@@ -21,9 +21,9 @@ const screen = byId("screen");
 
 const SCENES = ["day", "sunset", "night"];
 const LOGO = {
-  day: "../../design/design-kit/logos/LumenOS-daybreak.svg",
-  sunset: "../../design/design-kit/logos/LumenOS-sunwash.svg",
-  night: "../../design/design-kit/logos/LumenOS-quiet-white.svg",
+  day: "logos/LumenOS-daybreak.svg",
+  sunset: "logos/LumenOS-sunwash.svg",
+  night: "logos/LumenOS-quiet-white.svg",
 };
 let current = "day";
 let auto = true;            // follow the ambient-light sensor

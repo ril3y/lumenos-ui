@@ -13,6 +13,31 @@ The sensors drive it:
 | Motion | `/run/lumenos/presence` → epoch of last motion (`lumenos-presence-cam`) | wakes / sleeps the display |
 | Camera gesture | explicit browser MediaPipe preview / future trusted shared-source bridge | next/previous scene or full app; device source still unavailable |
 
+> **Repository history.** This repo previously held a native Qt Quick prototype
+> that was never released or run on the Mirror. It is retired and kept on the
+> `qt-prototype` branch (tag `qt-prototype-final`). `main` is the web UI that
+> runs on the Mirror (Cog/WPE on Weston), split with full history out of
+> `lemonademirror/ui/lumenos-ui`.
+
+## Releases and updates
+
+The UI ships as a versioned, signed release that the LumenOS image bakes in
+and that the on-device updater (`lumenos-update`) can install on its own,
+without an image update or reboot.
+
+* `release/build.py --version X.Y.Z --out dist` builds a reproducible
+  `lumenos-ui-X.Y.Z.tar.gz` (`www/` static files and `lib/` Python feeders,
+  runtime allowlist only) plus `lumenos-ui-X.Y.Z.manifest.json` (per-file
+  sha256 and the `platform_api` the release needs from the image).
+* `release/channel.py` writes `ui-stable.json`, which pins the manifest by
+  sha256. `release/sign.sh` signs it with an OpenSSH ed25519 key; devices
+  verify it with `ssh-keygen -Y verify` (namespace `lumenos-update`).
+* Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: tests, build,
+  sign (repo secret `LUMENOS_UPDATE_SIGNING_KEY`) and publish a GitHub release.
+  Devices poll `https://github.com/ril3y/lumenos-ui/releases/latest/download/ui-stable.json`.
+* Bump `PLATFORM_API` in `release/build.py` when the UI starts depending on
+  something new in the image; older images will then refuse the update.
+
 ## Pieces
 
 | File | Role |

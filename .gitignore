@@ -4,3 +4,5 @@ brief.json
 *.tmp
 cards.json
 card-assets/
+__pycache__/
+dist/
