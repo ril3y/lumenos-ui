@@ -20,6 +20,7 @@ import io
 import json
 import re
 import sys
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -68,6 +69,10 @@ def collect(repo=REPO):
 def build(version, out_dir, repo=REPO, source_commit=None):
     if not VERSION_RE.match(version):
         raise ValueError('version must be semver like 1.2.3 or 1.2.3-beta.1')
+    if source_commit is None:
+        try:source_commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True,timeout=5).strip()
+        except (OSError,subprocess.SubprocessError):raise ValueError('source_commit is required outside a Git checkout')from None
+    if not re.fullmatch(r'[0-9a-f]{40}',source_commit):raise ValueError('source_commit must be a full Git commit')
     files = collect(repo)
     raw = io.BytesIO()
     entries = []

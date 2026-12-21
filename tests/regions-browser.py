@@ -25,7 +25,7 @@ try:
    for placement in ['card','stage']:
     for type in ['text','list','table']:
      frame['entries']=[row(type+placement,placement,type)]+[row('toast'+str(i),'toast','notify')for i in range(3)];frame['seq']+=1
-     expect(page.locator('.display-window')).to_have_count(4);expect(page.locator('#agentDisplay')).to_have_attribute('data-mode',placement if placement=='stage'else 'ambient')
+     expect(page.locator('.display-window')).to_have_count(3 if scale==1.5 else 4);expect(page.locator('#agentDisplay')).to_have_attribute('data-mode',placement if placement=='stage'else 'ambient')
      expect(page.locator('.display-window').first).to_have_attribute('data-window-placement',placement)
      expect(page.locator('.display-window').first).to_have_attribute('data-type',type)
      page.evaluate('document.fonts.ready');page.wait_for_timeout(800)
@@ -33,12 +33,13 @@ try:
        return {mainTop:main.top,mainBottom:main.bottom,toastTop:toast.top,toastBottom:toast.bottom,headBottom:head.bottom,
        footer:getComputedStyle(document.querySelector('.band-bottom')).visibility,overflow:[...document.querySelectorAll('.display-window .display-body')].some(e=>e.scrollHeight>e.clientHeight+1)}}''')
      assert result['mainTop']>=result['headBottom']-1,(scale,placement,type,result)
-     assert result['mainBottom']<=result['toastTop']-12,(scale,placement,type,result)
-     assert result['toastBottom']<= (1860 if placement=='stage'else 1440)+1,(scale,placement,type,result)
+     assert result['toastBottom']+12<=result['mainTop'],(scale,placement,type,result)
+     assert 460<=result['toastTop']<=461 and result['toastBottom']<=701,(scale,placement,type,result)
      assert result['footer']==('hidden'if placement=='stage'else 'visible'),result
      assert not result['overflow'],(scale,placement,type,result)
      assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>100&&r.left>=60&&r.right<=1021&&r.height>=24})'),(scale,placement,type,'toast text bounds')
-     assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const t=[...e.childNodes].find(n=>n.nodeType===3);if(!t)return false;const range=document.createRange();range.setStart(t,0);range.setEnd(t,1);const r=range.getBoundingClientRect(),b=e.getBoundingClientRect();return r.top>=b.top-2&&r.bottom<=b.bottom+2&&r.left>=b.left&&r.right<=b.right})'),(scale,placement,type,'visible toast text')
+     assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const t=e.querySelector(".display-notice-text")?.firstChild;if(!t)return false;const range=document.createRange();range.setStart(t,0);range.setEnd(t,1);const r=range.getBoundingClientRect(),b=e.getBoundingClientRect();return r.top>=b.top-2&&r.bottom<=b.bottom+2&&r.left>=b.left&&r.right<=b.right})'),(scale,placement,type,'visible toast text')
+     assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const p=e.getBoundingClientRect(),t=e.querySelector(".display-notice-text").getBoundingClientRect();return t.left-p.left<=32})'),(scale,placement,type,'adjacent accent')
      assert page.locator('#clock').is_visible() and page.locator('#weather').is_visible()
      out=ROOT/'evidence/regions-v2';out.mkdir(exist_ok=True,parents=True)
      # Capture an independently loaded copy of this exact frame: retain the live

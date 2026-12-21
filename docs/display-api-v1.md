@@ -195,9 +195,10 @@ Footer returns when Stage ends; former foreground content does not. Quiet/sleep
 hides all content without waking the Mirror. Old legacy pushed cards and the
 wordmark are hidden while a typed foreground is active.
 
-Toasts have a separate lane of at most three. It reserves space below foreground
+Toasts have a separate lane of at most three. The physical lane is cols 6–12 (x470–1020), y460–700. It reserves space above foreground
 rather than overlaying it or the Header. Attention orders toasts only. The oldest
-toast retires on overflow. Text never shrinks: foreground pages, and notices clamp
+toast retires on overflow, including when the owner scale means fewer than three
+fit the fixed-height lane. Text never shrinks: foreground pages, and notices clamp
 to the available lines. Owner text scaling and monotonic TTL survive reflow.
 
 The face reports X-LumenOS-Layout: regions-v2 to the fixed local web bridge. The

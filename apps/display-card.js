@@ -106,7 +106,7 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
       el('thead',{},el('tr',{},value.columns.map(c=>el('th',{scope:'col'},el('div',{class:'display-cell',title:c.label},c.label))))),
       el('tbody',{},value.rows.map(row=>el('tr',{},value.columns.map(c=>el('td',{},el('div',{class:'display-cell',title:row[c.index]},row[c.index])))))),
     ])];
-    if(type==='notify')return [el('p',{class:'display-notice level-'+content.level},value)];
+    if(type==='notify')return [el('p',{class:'display-notice level-'+content.level},el('span',{class:'display-notice-text'},value))];
     return [native(entry,type)];
   }
   function render(){

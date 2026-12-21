@@ -26,6 +26,8 @@ class ReleaseTests(unittest.TestCase):
         b = build.build('1.0.0', self.tmp / 'b')
         archive_a = (self.tmp / 'a' / a['archive']['name']).read_bytes()
         self.assertEqual(archive_a, (self.tmp / 'b' / b['archive']['name']).read_bytes())
+        self.assertRegex(a['source_commit'],r'^[0-9a-f]{40}$')
+        self.assertEqual(a['source_commit'],subprocess.check_output(['git','-C',str(build.REPO),'rev-parse','HEAD'],text=True).strip())
         self.assertEqual(a['archive']['sha256'], hashlib.sha256(archive_a).hexdigest())
         with tarfile.open(fileobj=io.BytesIO(archive_a)) as tar:
             members = {m.name: m for m in tar.getmembers()}

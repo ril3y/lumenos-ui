@@ -239,3 +239,10 @@
 [data-display-foreground=true] #cards,[data-display-foreground=true] #logo {visibility:hidden;}
 
 .display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {line-height:1.4;}
+
+/* Brief toast lane: cols 6–12, y460–700 on the physical panel. */
+.display-surface[data-layout=regions-v2] .display-toast-lane {left:var(--toast-left);width:var(--toast-width);gap:8px;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] {padding:8px 0 0;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {display:flex;align-items:flex-start;gap:16px;width:fit-content;max-width:100%;margin-left:auto;padding:0;overflow:visible;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice::before {position:static;flex:0 0 14px;margin:.45em 0 0;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice-text {min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--toast-lines,1);overflow:hidden;overflow-wrap:anywhere;}

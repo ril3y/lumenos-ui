@@ -31,7 +31,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
   function reconcile(nodes){const old=Array.from(lane.children);if(old.length!==nodes.length||old.some((x,i)=>x!==nodes[i]))lane.replaceChildren(...nodes);}
   function render(){
     if(disposed)return;
-    const rows=queue.snapshot(),foreground=rows.find(r=>r.message.placement!=='toast');
+    let rows=queue.snapshot();const foreground=rows.find(r=>r.message.placement!=='toast');
     const mode=foreground?.message.placement==='stage'?'stage':'ambient';
     host.setAttribute('data-mode',mode);host.setAttribute('data-layout','regions-v2');host.setAttribute('data-text-scale',String(scale));
     host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&rows.length?mode:'ambient');
@@ -42,19 +42,27 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
       return;
     }
     const g=geometry(),notices=rows.filter(r=>r.message.placement==='toast');
-    const top=mode==='stage'?(g.height>=1400?200:Math.floor(g.height*.16)):g.top;
-    const budget=mode==='stage'?g.height-top-g.margin:g.budget;
-    const noticeHeight=notices.length?Math.min(foreground?Math.floor(budget*.46):budget,notices.reduce((sum,row)=>sum+(row.message.type==='notify'?Math.ceil(110+70*scale):measure(row,g)),0)+Math.max(0,notices.length-1)*12):0;
-    const gap=notices.length&&foreground?24:0,foregroundHeight=budget-noticeHeight-gap;
+    const baseTop=mode==='stage'?(g.height>=1400?200:Math.floor(g.height*.16)):g.top;
+    const bottom=mode==='stage'?g.height-g.margin:g.top+g.budget;
+    const zoom=g.laneWidth/960,toastTop=g.top+20*zoom,noticeHeight=notices.length?(g.width>=900&&g.height>=1400?240:Math.min(g.budget*(foreground?0.4:1),Math.max(240*zoom,260*scale))):0;
+    // The brief reserves a fixed top-right lane. At larger text sizes fewer
+    // notices fit: retire oldest, never shrink type or overflow the lane.
+    const minimumToast=8+36*scale*1.4;
+    while(notices.length>1&&notices.length*minimumToast+(notices.length-1)*8>noticeHeight){
+      const oldest=notices.slice().sort((a,b)=>a.order-b.order)[0];notices.splice(notices.indexOf(oldest),1);drop(oldest);
+    }
+    rows=queue.snapshot();
+    const top=notices.length?toastTop+noticeHeight+24*zoom:baseTop,foregroundHeight=bottom-top;
     for(const [key,v]of windows)if(!rows.some(r=>r.key===key)){v.view.dispose();windows.delete(key);}
     host.style.setProperty('--lane-left',g.margin+'px');host.style.setProperty('--lane-width',g.laneWidth+'px');
     host.style.setProperty('--lane-top',top+'px');host.style.setProperty('--lane-height',foregroundHeight+'px');
-    host.style.setProperty('--toast-top',(top+budget-noticeHeight)+'px');host.style.setProperty('--toast-height',noticeHeight+'px');
+    host.style.setProperty('--toast-top',toastTop+'px');host.style.setProperty('--toast-height',noticeHeight+'px');
+    host.style.setProperty('--toast-left',(g.margin+410*zoom)+'px');host.style.setProperty('--toast-width',(550*zoom)+'px');
     const foregroundNodes=[],toastNodes=[];
     for(const row of rows){
       const placement=row.message.placement,isToast=placement==='toast';
-      const width=isToast?Math.min(740,g.laneWidth):g.laneWidth;
-      const height=isToast?Math.floor((noticeHeight-Math.max(0,notices.length-1)*12)/notices.length):foregroundHeight;
+      const width=isToast?550*zoom:g.laneWidth;
+      const height=isToast?Math.floor((noticeHeight-Math.max(0,notices.length-1)*8)/notices.length):foregroundHeight;
       const fingerprint=JSON.stringify(row.message)+'|'+width+'|'+height+'|'+scale;
       let window=windows.get(row.key);
       if(window&&window.fingerprint!==fingerprint){window.view.dispose();windows.delete(row.key);window=null;}
@@ -62,7 +70,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
         const node=el('section',{class:'display-window','data-window-placement':placement,tabindex:'0'});
         node.addEventListener('pointerdown',()=>{selected=row.key;});node.addEventListener('focusin',()=>{selected=row.key;});
         node.style.setProperty('--window-height',height+'px');node.style.setProperty('--window-width',width+'px');
-        node.style.setProperty('--toast-lines',String(Math.max(1,Math.min(4,Math.floor((height-24)/(36*scale*1.4))))));
+        node.style.setProperty('--toast-lines',String(Math.max(1,Math.min(4,Math.floor((height-8)/(36*scale*1.4))))));
         const view=createDisplayCard({host:node,clock,capabilities,emit,bounds:{width,height},onLayout:()=>render(),
           remainingFor:(publisher,id)=>queue.snapshot().find(r=>r.publisher===publisher&&r.message.id===id)?.remaining_ms,
           onDismiss:(publisher,id)=>{queue.dismiss(publisher,id);onDismiss(publisher,id);render();}});
