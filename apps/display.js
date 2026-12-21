@@ -11,10 +11,21 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     const physical=width>=900&&height>=1400,margin=physical?60:24;
     return {width,height,margin,laneWidth:width-2*margin,top:physical?440:Math.floor(height*.23),budget:physical?1000:Math.floor(height*.52)};
   }
+  // Window height for text from an estimate of its wrapped lines (Manrope ≈ 0.58 em per character).
+  function textHeight(m,g){
+    const font=m.size==='read'?36:48,perLine=Math.max(8,Math.floor(g.laneWidth/(font*scale*0.58)));
+    const lines=m.content.body.split(/\r?\n/).reduce((n,part)=>n+Math.max(1,Math.ceil(part.length/perLine)),0);
+    return 200+lines*font*1.32;
+  }
   function drop(row){queue.dismiss(row.publisher,row.message.id);onDismiss(row.publisher,row.message.id);}
   function measure(row,g){
     const m=row.message,p=m.placement;
-    const base=p==='toast'?(['text','notify'].includes(m.type)?(m.size==='glance'?360:300):600):m.type==='text'?(m.content.body.length<=160?320:650):m.type==='list'?600:m.type==='table'?800:['image','gallery'].includes(m.type)?600:420;
+    // A list window starts tall enough for its rows (glance 5 / read 7 per page, brief §6b);
+    // fitHeight() then shrinks every window to its rendered content.
+    if(p!=='toast'&&m.type==='list'){const read=m.size==='read',rows=Math.min(m.content.items.length,read?7:5);
+      return Math.min(g.budget,Math.ceil((160+rows*(read?160:185))*scale));}
+    if(p!=='toast'&&m.type==='notify')return Math.min(g.budget,Math.ceil((40+4*48*1.25)*scale));
+    const base=p==='toast'?(['text','notify'].includes(m.type)?(m.size==='glance'?360:300):600):m.type==='text'?textHeight(m,g):m.type==='table'?800:['image','gallery'].includes(m.type)?600:420;
     return Math.min(g.budget,Math.ceil(base*scale));
   }
   function reconcile(nodes){const old=Array.from(lane.children);if(old.length!==nodes.length||old.some((x,i)=>x!==nodes[i]))lane.replaceChildren(...nodes);}

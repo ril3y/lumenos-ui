@@ -50,9 +50,10 @@ try:
                         assert abs(page.locator('.display-source').evaluate('(x)=>Number.parseFloat(getComputedStyle(x).fontSize)')-28*scale)<.01
                         assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingTop')=='200px'
                         assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingLeft')=='60px'
-                    assert page.get_by_role('button',name='Close',exact=True).is_visible()
-                    if args.placement=='stage' or page.locator('.display-footer:visible').count():assert page.get_by_role('button',name='Next',exact=True).is_visible()
-                    if args.placement=='stage' or page.locator('.display-footer:visible').count():assert page.get_by_role('button',name='Previous',exact=True).is_visible()
+                    assert page.get_by_role('button',name='Close',exact=True,include_hidden=True).count()==1  # owner close: keyboard/remote, not drawn on the glass
+                    # No touch: multi-page content shows page dots; Previous/Next stay keyboard-reachable.
+                    assert page.get_by_role('button',name='Next',exact=True,include_hidden=True).count()==1 and page.get_by_role('button',name='Previous',exact=True,include_hidden=True).count()==1
+                    if page.locator('.display-dots i').count()>1:assert page.locator('.display-dots').is_visible()
                     path=ROOT/f'evidence/display-v1/scale-{args.placement}-{scale}-{kind}-{width}x{height}-dpr{dpr}.png'
                     page.screenshot(path=str(path));count+=1;pages+=result
                 print(f'{args.placement} {width}x{height} scale {scale}: all eight types PASS',flush=True)

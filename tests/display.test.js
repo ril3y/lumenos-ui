@@ -123,7 +123,7 @@ function surface(options={}){
 
 test('news list uses the component shell; agent links only create local QR, no anchors',()=>{
   const {root,display}=surface();display.show('sample-agent',list());
-  assert.match(root.textContent,/Sample headline/);assert.match(root.textContent,/sample-agent/);
+  assert.match(root.textContent,/Sample headline/);assert.ok(nodes(root).some(n=>n.attributes?.['data-publisher']==='sample-agent'));
   assert.equal(nodes(root).filter(n=>n.tag==='a').length,0);
   assert.ok(nodes(root).some(n=>n.tag==='svg'&&n.attributes['aria-label']?.includes('QR')));
   assert.match(root.textContent,/example.invalid/);
@@ -184,9 +184,9 @@ test('navigation reaches another publisher after the final page',()=>{
   const host=document.createElement('main');const view=createDisplaySurface({host});
   view.show('one',message('text',{body:'One'}));
   view.show('two',message('text',{body:'Two'}));
-  assert.match(host.textContent,/From two/);
-  view.next();assert.match(host.textContent,/From one/);
-  view.next(-1);assert.match(host.textContent,/From two/);
+  assert.match(host.textContent,/Two/);
+  view.next();assert.match(host.textContent,/One/);
+  view.next(-1);assert.match(host.textContent,/Two/);
 });
 
 

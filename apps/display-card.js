@@ -11,17 +11,20 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
   const queue=createDisplayQueue({clock});
   const caps=Object.freeze({imageAssets:capabilities.imageAssets===true,localVideo:capabilities.localVideo===true,
                             localAudio:capabilities.localAudio===true});
-  let selected=null,page=0,identity='',disposed=false,allowed=true,pages=[],textScale=1;
+  let selected=null,page=0,identity='',disposed=false,allowed=true,pages=[],textScale=1,pageSince=clock(),dotsKey='',fitCap=Infinity,fitFor='',textLines=0;
   const contextClock=el('span'),contextWeather=el('span');
   const context=el('div',{class:'display-context','aria-label':'Mirror context'},[contextClock,contextWeather]);
   const heading=el('h2'),publisher=el('p',{class:'display-publisher'}),source=el('p',{class:'display-source'});
   const body=el('div',{class:'display-body'}),counter=el('span',{class:'display-counter'}),status=el('p',{class:'display-status','aria-live':'polite'});
+  const dots=el('span',{class:'display-dots','aria-hidden':'true'}),lifetime=el('div',{class:'display-lifetime','aria-hidden':'true'});
   const close=Button('Close',()=>{const entry=current();if(entry){queue.dismiss(entry.publisher,entry.message.id);onDismiss(entry.publisher,entry.message.id);}render();});
   const previous=Button('Previous',()=>next(-1)),following=Button('Next',()=>next(1));
   host.classList.add('typed-display');host.setAttribute('aria-label','Agent display');host.hidden=true;
   const head=el('header',{class:'display-head'},[el('div',{},[publisher,heading,source]),close]);
-  const footer=el('footer',{class:'display-footer'},[previous,counter,following]);
-  host.replaceChildren(context,head,body,footer,status);
+  const footer=el('footer',{class:'display-footer'},[previous,dots,counter,following]);
+  host.replaceChildren(lifetime,context,head,body,footer,status);
+  // Re-check fit once Manrope has loaded: fallback metrics can under-measure a page.
+  globalThis.document?.fonts?.ready?.then?.(()=>{if(!disposed)render();});
   function current(){const list=queue.snapshot();return list.find(x=>x.key===selected)??list[0]??null;}
   function paginate(message){
     const height=bounds?.height||host.clientHeight||globalThis.innerHeight||1920;
@@ -29,21 +32,30 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     const short=height<760||width<650,medium=height<1100;
     const data=message.content;
     const count=base=>Math.max(1,Math.floor(base/(textScale*textScale)));
-    if(message.type==='list')return chunks(data.items,count(short||height<1400?1:2));
+    if(message.type==='list'){
+      const read=message.size==='read',row=(read?36*1.3*2+28*1.4+28:48*1.2*2+28*1.4+32)*textScale;
+      const chrome=(48*1.2*2+28*1.4+72)*textScale;
+      return chunks(data.items,Math.max(1,Math.min(read?7:5,fitCap,Math.floor((height-chrome)/row))));
+    }
     if(message.type==='table'){
-      const rows=chunks(data.rows,count(short||height<1400?1:3)),columns=chunks(data.columns.map((column,index)=>({...column,index})).sort((a,b)=>a.priority-b.priority||a.index-b.index),Math.max(1,Math.floor((short?1:3)/textScale)));
+      const font=(message.size==='read'?36:48)*textScale,rowHeight=font*1.32+21,headerRow=28*textScale*1.4+21;
+      const fit=Math.floor((height-200*textScale-headerRow)/rowHeight);
+      const rows=chunks(data.rows,Math.max(1,Math.min(message.size==='read'?20:12,fitCap,fit))),columns=chunks(data.columns.map((column,index)=>({...column,index})).sort((a,b)=>a.priority-b.priority||a.index-b.index),Math.max(1,Math.floor((short?1:3)/textScale)));
       return rows.flatMap(rows=>columns.map(columns=>({rows,columns})));
     }
     if(message.type==='gallery')return data.images;
-    if(message.type==='text'||message.type==='notify'){
+    if(message.type==='notify')return [data.text];
+    if(message.type==='text'){
       const font=(message.size==='read'?36:48)*textScale;
       const canvas=height>=1400&&width>=900;
       const availableWidth=Math.max(100,width-(canvas?120:48));
-      const budget=Math.max(font*1.6,message.placement==='stage'?(canvas?1660:height-48)-(64*textScale*2.3+28*textScale*3.2+100*textScale+140):height-(28*textScale*1.5+36*textScale*1.2+65*textScale+76));
-      const perLine=Math.max(2,Math.floor(availableWidth/(font*1.1)));
-      const lineLimit=Math.max(1,Math.floor(budget/(font*1.45+20)));
+      const stage=message.placement==='stage';
+      // Ambient cards: title (≤2 lines), padding and page dots take ~200 px at 1x; the rest is body.
+      const budget=Math.max(font*1.6,stage?(canvas?1660:height-48)-(64*textScale*2.3+28*textScale*3.2+100*textScale+140):height-200*textScale);
+      const perLine=Math.max(2,Math.floor((stage?availableWidth:width)/(font*(stage?1.1:0.58))));
+      const lineLimit=Math.max(1,Math.min(fitCap,Math.floor(budget/(font*(stage?1.45:1.32)+(stage?20:0)))));textLines=lineLimit;
       const out=[];let buffer='',column=0,lines=1;
-      for(const char of (message.type==='text'?data.body:data.text).replace(/\r\n?/g,'\n')){
+      for(const char of data.body.replace(/\r\n?/g,'\n')){
         const wrap=char==='\n'||column>=perLine;
         if(wrap&&lines>=lineLimit){out.push(buffer);buffer='';column=0;lines=1;}
         else if(wrap){lines++;column=0;}
@@ -102,17 +114,29 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     const entry=current();
     if(!entry||!allowed){host.hidden=true;if(!entry){selected=null;identity='';body.replaceChildren();}return;}
     const messageKey=entry.key+'|'+JSON.stringify(entry.message);
-    if(!identity.startsWith(messageKey+'|'))page=0;
+    if(!identity.startsWith(messageKey+'|')){page=0;pageSince=clock();}
+    if(fitFor!==messageKey){fitFor=messageKey;fitCap=Infinity;}
     selected=entry.key;pages=paginate(entry.message);page=Math.min(page,pages.length-1);
+    // No touch on a mirror: multi-page content advances on its own (brief: lists 10 s, text 12 s).
+    const period=entry.message.type==='text'?12000:10000;
+    if(pages.length>1&&clock()-pageSince>=period){page=(page+1)%pages.length;pageSince=clock();}
+    lifetime.style.setProperty('--lifetime',String(Math.max(0,Math.min(1,entry.remaining_ms/(entry.message.ttl_s*1000)))));
     const key=messageKey+'|'+page+'|'+JSON.stringify(pages[page]);
     if(identity!==key){
-      host.setAttribute('data-size',entry.message.size);host.setAttribute('data-placement',entry.message.placement);host.setAttribute('data-compact',String((bounds?.height??1920)<600));
-      heading.textContent=entry.message.title||titleFor[entry.message.type];heading.setAttribute('title',heading.textContent);publisher.textContent='From '+entry.publisher;
+      host.setAttribute('data-size',entry.message.size);host.setAttribute('data-placement',entry.message.placement);host.setAttribute('data-type',entry.message.type);host.setAttribute('data-compact',String((bounds?.height??1920)<600));
+      heading.textContent=entry.message.title||titleFor[entry.message.type];heading.setAttribute('title',heading.textContent);publisher.textContent='';host.setAttribute('data-publisher',entry.publisher);
       source.textContent=entry.message.source;source.hidden=!entry.message.source;
-      body.replaceChildren(...contents(entry));status.textContent='';identity=key;queueMicrotask(onLayout);
+      body.replaceChildren(...contents(entry));status.textContent='';identity=key;
+      queueMicrotask(onLayout);
     }
     footer.hidden=entry.message.placement!=='stage'&&pages.length<2;
-    counter.textContent=(page+1)+' / '+pages.length;
+    // Estimates choose rows per page; the real layout has the last word. Once the window is in
+    // the document, a list or table page that overflows shows one row fewer (never smaller type).
+    const perPage=entry.message.type==='list'?pages[page].length:entry.message.type==='table'?pages[page].rows.length:entry.message.type==='text'?textLines:0;
+    if(perPage>1&&host.isConnected&&host.clientHeight>0&&host.scrollHeight>host.clientHeight+1){fitCap=perPage-1;identity='';page=0;return render();}
+    counter.textContent=(page+1)+' / '+pages.length;counter.setAttribute('aria-label','Page '+(page+1)+' of '+pages.length);
+    if(dotsKey!==page+'/'+pages.length){dots.replaceChildren(...pages.map((_,i)=>el('i',{class:i===page?'on':''})));dotsKey=page+'/'+pages.length;}
+    footer.setAttribute('data-pages',String(pages.length));
     previous.disabled=following.disabled=pages.length<2&&queue.snapshot().length<2;host.hidden=false;
   }
   function next(delta=1){
@@ -122,7 +146,7 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
       selected=list[(list.findIndex(x=>x.key===entry.key)+direction+list.length)%list.length].key;
       identity='';page=0;
     }else page=target;
-    render();return true;
+    pageSince=clock();render();return true;
   }
   return {
     queue,
