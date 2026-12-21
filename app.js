@@ -37,7 +37,7 @@ const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>
 let savedSettings=null;
 displayBridge=createDisplayBridge({surface:agentDisplay,onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
-    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});
+    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});
   }
 }});
 
@@ -146,7 +146,7 @@ async function getJSON(url) {
 async function pollState() {
   const st = await getJSON("state.json");
   const set = {...readSettings(),...(savedSettings||{})};
-  apps.updateSettings(set);apps.updateState(st);
+  apps.updateSettings(set);apps.updateState(st);renderForecast();
   const state=apps.store.snapshot();
   auto = !SCENES.includes(set.sceneMode) && (state.sensors.status==="unavailable" || st.auto!==false);
   if(SCENES.includes(set.sceneMode))applyScene(set.sceneMode);
@@ -180,12 +180,6 @@ function updateChip(st, q) {
    the page at once (see cycle) and holds it for PAGE_HOLD_SECONDS before the timer resumes. */
 const PAGE_SECONDS = 20, PAGE_HOLD_SECONDS = 60;
 let cards = [], pages = [], pageId = null, pageKey = "", pageHeldUntil = 0;
-function weatherPage() {
-  const days = forecastView(apps.store.snapshot());
-  if (!days.length) return null;
-  return {id: "builtin:weather", title: "Weather", image: null, markdown: ["| Day | High | Low | Conditions | Rain |", "|:--|--:|--:|:--|--:|",
-    ...days.map((d) => `| ${d.day} | ${d.high} | ${d.low} | ${[d.icon, d.description.replace(/[|\\[\]*_`~]/g, " ")].filter(Boolean).join(" ")} | ${d.rain} |`)].join("\n")};
-}
 function pageIndex() { return Math.max(0, pages.findIndex((page) => page.id === pageId)); }
 function showPage() {
   const host = byId("cards");
@@ -198,8 +192,22 @@ function showPage() {
   ].filter(Boolean));
   host.hidden = false;
 }
+/* The forecast lives in the bottom band (layout brief §5), not as a page in the middle field,
+   which stays dark so the mirror is a mirror. Today's high/low sits under the temperature. */
+let forecastKey = "";
+function renderForecast() {
+  const days = forecastView(apps.store.snapshot()), key = JSON.stringify(days);
+  if (key === forecastKey) return;
+  forecastKey = key;
+  byId("forecast").replaceChildren(...days.map((d) => el("div", {class:"fc-day"}, [
+    el("span", {class:"fc-name"}, d.day), el("span", {class:"fc-icon", "aria-hidden":"true"}, d.icon),
+    el("span", {class:"fc-high"}, d.high), el("span", {class:"fc-low"}, d.low)])));
+  const today = days.find((d) => d.day === "Today");
+  byId("wxRange").textContent = today ? `H ${today.high}  L ${today.low}` : "";
+}
 function refreshPages() {
-  const next = [...cards, weatherPage()].filter(Boolean), key = JSON.stringify(next);
+  renderForecast();
+  const next = [...cards].filter(Boolean), key = JSON.stringify(next);
   if (key === pageKey) return;
   pageKey = key; pages = next; showPage();
 }

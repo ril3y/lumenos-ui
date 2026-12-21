@@ -21,7 +21,7 @@ function create() {
   return {
     mount(element,ctx){
       host=element;text=el("div");location=el("small");
-      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 200 36");svg.setAttribute("aria-hidden","true");
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 200 36");svg.setAttribute("preserveAspectRatio","none");svg.setAttribute("aria-hidden","true");
       const path=document.createElementNS(svg.namespaceURI,"path");
       for(const[k,v]of Object.entries({d:tideCurve(),fill:"none","stroke-linecap":"round",stroke:"currentColor","stroke-width":"1.5"}))path.setAttribute(k,v);
       dot=document.createElementNS(svg.namespaceURI,"circle");dot.setAttribute("r","3.5");dot.setAttribute("fill","currentColor");svg.append(path,dot);
