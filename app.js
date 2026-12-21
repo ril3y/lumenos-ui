@@ -11,6 +11,7 @@
  *   ./cards.json       {cards:[{id,title,markdown,expires}]}  <- lumenos-push.py (other services push text)
  */
 "use strict";
+import {createDisplayBridge} from "./apps/display-bridge.js";
 import {createAppShell} from "./apps/shell.js";
 import {Icon, el} from "./apps/components.js";
 import {renderMarkdown, liveCards} from "./apps/markdown.js";
@@ -31,6 +32,15 @@ let manualUntil = 0;        // epoch ms: suspend auto after a manual action
 const apps = createAppShell({fullHost:byId("fullApp"),onScene:cycle,
   onSettings:()=>{ location.href="settings.html"; }});
 apps.mountHome({weather:byId("weather"),tides:byId("tideWidget")});
+const agentHost=byId('agentDisplay');let displayBridge;
+const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>displayBridge?.dismiss(publisher,id)});
+let savedSettings=null;
+displayBridge=createDisplayBridge({surface:agentDisplay,onSettings:(settings)=>{
+  if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
+    savedSettings=settings;apps.updateSettings({...readSettings(),...savedSettings});
+  }
+}});
+
 
 /* Quiet hours (downtime) — read from Settings (localStorage in preview). During
    the window the display stays dark and motion must not wake it. On the real
@@ -46,6 +56,7 @@ function greetingFor(h) {
   return "Good night";
 }
 function tick() {
+  agentDisplay.tick();
   const d = new Date();
   const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, "0");
@@ -54,6 +65,7 @@ function tick() {
     ["date",d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})]]){
     const node=byId(id);if(node.textContent!==text)node.textContent=text;
   }
+  agentDisplay.setContext({clock:t,weather:byId('weather').textContent.includes('unavailable')?'Weather unavailable':byId('weather').textContent.trim()});
 }
 
 /* ---------- ambient AI briefing (local LLM via lumenos-brief.py) ---------- */
@@ -96,6 +108,7 @@ function greetWordmark() {
 
 /* ---------- manual override (preview / at-mirror) ---------- */
 function cycle(dir) {
+  if(!agentHost.hidden){agentDisplay.next(dir);return;}
   const state=apps.store.snapshot();
   if(!state.awake||state.quiet)return false;
   if(apps.navigateApp(dir))return true;
@@ -109,6 +122,7 @@ function cycle(dir) {
 window.lumenos = { cycle, apps, scenes: SCENES, get current() { return current; } };
 window.addEventListener("keydown", (e) => {
   if(e.target.closest?.("input,textarea,select,button,[contenteditable=true]"))return;
+  if (e.key === "Escape"&&!agentHost.hidden){agentDisplay.close();return;}
   if (e.key === "ArrowRight") cycle(1);
   else if (e.key === "ArrowLeft") cycle(-1);
 });
@@ -131,7 +145,7 @@ async function getJSON(url) {
 
 async function pollState() {
   const st = await getJSON("state.json");
-  const set = readSettings();
+  const set = {...readSettings(),...(savedSettings||{})};
   apps.updateSettings(set);apps.updateState(st);
   const state=apps.store.snapshot();
   auto = !SCENES.includes(set.sceneMode) && (state.sensors.status==="unavailable" || st.auto!==false);
@@ -212,7 +226,8 @@ function boot() {
   greetWordmark();                       // one greeting on boot
   byId("appsButton").append(Icon("settings"));
   byId("appsButton").addEventListener("click",()=>apps.open("settings"));
-  window.addEventListener("pagehide",()=>apps.dispose(),{once:true});
+  window.addEventListener("pagehide",()=>{displayBridge.stop();apps.dispose();},{once:true});
+  displayBridge.start();
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);
   pollBrief(); setInterval(pollBrief, 60_000);

@@ -12,12 +12,14 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
   const caps=Object.freeze({imageAssets:capabilities.imageAssets===true,localVideo:capabilities.localVideo===true,
                             localAudio:capabilities.localAudio===true});
   let selected=null,page=0,identity='',disposed=false,allowed=true,pages=[];
+  const contextClock=el('span'),contextWeather=el('span');
+  const context=el('div',{class:'display-context','aria-label':'Mirror context'},[contextClock,contextWeather]);
   const heading=el('h2'),publisher=el('p',{class:'display-publisher'}),source=el('p',{class:'display-source'});
   const body=el('div',{class:'display-body'}),counter=el('span',{class:'display-counter'}),status=el('p',{class:'display-status','aria-live':'polite'});
   const close=Button('Close',()=>{const entry=current();if(entry){queue.dismiss(entry.publisher,entry.message.id);onDismiss(entry.publisher,entry.message.id);}render();});
   const previous=Button('Previous',()=>next(-1)),following=Button('Next',()=>next(1));
   host.classList.add('typed-display');host.setAttribute('aria-label','Agent display');host.hidden=true;
-  host.replaceChildren(el('header',{class:'display-head'},[el('div',{},[publisher,heading,source]),close]),body,
+  host.replaceChildren(context,el('header',{class:'display-head'},[el('div',{},[publisher,heading,source]),close]),body,
     el('footer',{class:'display-footer'},[previous,counter,following]),status);
   function current(){const list=queue.snapshot();return list.find(x=>x.key===selected)??list[0]??null;}
   function paginate(message){
@@ -72,7 +74,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     if(type==='text')return content.format==='markdown'?renderDisplayMarkdown(value):[el('p',{class:'display-prose'},value)];
     if(type==='list')return [el('div',{class:'display-list'},value.length?value.map(item=>el('article',{class:'display-list-item'},[
       el('div',{class:'display-list-copy'},[el('h3',{},item.title),item.subtitle?el('p',{},item.subtitle):null,
-        item.source||item.time?el('p',{class:'display-item-meta'},[item.source,item.time].filter(Boolean).join(' · ')):null]),
+        item.source||item.time||item.link?el('p',{class:'display-item-meta'},[item.source,item.time,item.link?new URL(item.link).host:null].filter(Boolean).join(' · ')):null]),
       item.thumb_asset_id&&caps.imageAssets?image({asset_id:item.thumb_asset_id}):null,item.link?QRLink(item.link):null,
     ])):el('p',{},'No items to show.'))];
     if(type==='image')return [image(content,content.fit)];
@@ -93,6 +95,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     selected=entry.key;pages=paginate(entry.message);page=Math.min(page,pages.length-1);
     const key=messageKey+'|'+page+'|'+JSON.stringify(pages[page]);
     if(identity!==key){
+      host.setAttribute('data-size',entry.message.size);
       heading.textContent=entry.message.title||titleFor[entry.message.type];publisher.textContent='From '+entry.publisher;
       source.textContent=entry.message.source;source.hidden=!entry.message.source;
       body.replaceChildren(...contents(entry));status.textContent='';identity=key;
@@ -111,6 +114,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
   }
   return {
     queue,
+    setContext({clock='',weather=''}={}){contextClock.textContent=clock;contextWeather.textContent=weather;},
     show(publisher,message){const id=queue.show(publisher,message);page=0;identity='';selected=id;render();return id;},
     apply(frame){queue.apply(frame);render();},
     tick:render,next,

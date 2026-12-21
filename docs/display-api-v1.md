@@ -1,6 +1,6 @@
 # Display v1: schema and renderer checkpoint
 
-Status: local implementation and browser evidence, not a deployed LAN API. Branch
+Status: local implementation and browser evidence, not deployed on a Mirror. The companion image service now has a runnable local HTTPS/Unix implementation. Branch
 `feat/typed-display-code-lulu`, based on UI `19b4933`. No Mirror changes.
 
 The agent fetches information; the Mirror displays bounded data in its own
@@ -58,15 +58,13 @@ Example request to the future authenticated endpoint:
 
 ## HTTP and MCP mapping
 
-These are the agreed proposed routes/tools for the next service checkpoint,
-not enabled endpoints in this UI change. Existing offline MCP `show_card` is a
-prototype and needs migration to this contract before live use.
+The companion image service implements the display routes. Media endpoints remain unavailable. The original offline MCP `show_card` profile is a legacy prototype; use the typed profile for this service.
 
 | HTTP | MCP tool | Scope / behavior |
 | --- | --- | --- |
 | POST /v1/show | show | cards:write; typed message above |
 | POST /v1/notify | notify | cards:write; notify schema |
-| POST /v1/clear | clear | cards:write; own id only |
+| DELETE /v1/show/{id}, POST /v1/clear | clear | cards:write; own id/all own messages |
 | POST /v1/media/play | media_play | media:control; registered asset |
 | POST /v1/media/pause | media_pause | media:control; unsupported until broker supports pause |
 | POST /v1/media/stop | media_stop | media:control; owned job only |
@@ -86,7 +84,7 @@ the renderer says so. This does not claim speaker headroom or media qualificatio
 ## Renderer bridge
 
 Load `apps/display.css`; call `shell.attachDisplay({host, capabilities, emit,
-onDismiss})` explicitly. The main kiosk has not been connected to a feed here.
+onDismiss})` explicitly. The main kiosk polls the fixed same-origin /api/display bridge and posts revision-bound dismissals; no key/password reaches the face. The image must provide that bridge.
 The bridge supplies `imageAssets`, `localVideo`, `localAudio` capabilities; all
 are false by default. It also owns a timer calling `tick()` (for expiry), resize
 updates, and keyboard/gesture navigation calling `next(+1/-1)`; Escape should
@@ -126,3 +124,16 @@ sample overflow. Screenshots are under `evidence/display-v1/`. Samples explicitl
 say Sample and are not live news. Maximum admitted text may vertically scroll;
 normal lists/tables/text paginate without reducing font size. No device, audio,
 voice, live key, network control service or actual media playback was tested.
+
+Approved Stage follow-up: `size` is glance/read (default read for >5 list items or
+>600 text code points). At the physical 1080×1920 canvas, the Stage starts at
+x60/y200 and ends at x1020/y1860, with context clock/weather above. Tokens are
+150/120/64/48/36/28, black backgrounds, no agent-defined scene styling. This
+checkpoint implements Stage takeover, not the separately proposed idle-widget
+redesign or a native video rectangle broker. See full-kiosk-stage.png.
+
+The default host MCP profile now has `show(message,idempotency_key)`,
+`notify(message,idempotency_key)`, `clear(id)` and `get_state()` against the running
+service contract; it does not register native playback tools while that capability
+is absent. The image-side endpoint set also supports POST /v1/clear for clearing
+all messages owned by the key. Requests/voice remain a separate later profile.

@@ -63,6 +63,12 @@
       "type": "boolean",
       "default": true
     },
+    "size": {
+      "enum": [
+        "glance",
+        "read"
+      ]
+    },
     "content": {}
   },
   "required": [

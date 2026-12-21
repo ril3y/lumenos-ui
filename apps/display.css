@@ -32,3 +32,20 @@
 .display-status { margin:0; font-size:20px; color:#c2ccdb; }
 @media(max-height:760px) { .typed-display { gap:16px; padding:24px; } .display-head { padding-bottom:16px; } .display-list { gap:16px; } }
 @media(max-width:650px) { .display-list-item { grid-template-columns:minmax(0,1fr); } .display-link { width:144px; } }
+
+/* Approved physical canvas tokens. Smaller preview viewports reflow; no type
+   below the 28 px reading floor on the 1080x1920 Mirror canvas. */
+.typed-display { background:#000; --type-display:150px; --type-hero:120px; --type-title:64px; --type-glance:48px; --type-read:36px; --type-meta:28px; }
+.display-context { display:none; }
+@media(min-width:900px) and (min-height:1400px) {
+  .typed-display { position:fixed; inset:0; z-index:100; padding:200px 60px 60px; gap:24px; }
+  .display-context { display:flex; position:absolute; top:60px; left:60px; right:60px; justify-content:space-between; align-items:center; height:100px; font-size:var(--type-title); }
+  .display-context span:last-child { font-size:var(--type-glance); }
+  .display-head h2 { font-size:var(--type-title); }
+  .display-publisher,.display-source,.display-item-meta,.display-qr figcaption,.display-link figcaption,.display-counter,.display-status,.typed-display .platform-button { font-size:var(--type-meta); }
+  .display-body,.display-list-copy p:not(.display-item-meta),.display-body h3 { font-size:var(--type-glance); }
+  .typed-display[data-size=read] .display-body,.typed-display[data-size=read] .display-list-copy p:not(.display-item-meta),.typed-display[data-size=read] .display-body h3 { font-size:var(--type-read); }
+  .display-table { font-size:var(--type-read); }
+  .display-picture figcaption { font-size:var(--type-read); }
+  .display-link { width:160px; }
+}

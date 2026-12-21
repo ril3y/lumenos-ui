@@ -209,3 +209,15 @@ test('approved stage size hints are typed; default size follows the reading load
   assert.equal(normalizeDisplay(message('text',{body:'short'},{size:'read'})).size,'read');
   assert.throws(()=>normalizeDisplay(message('text',{body:'short'},{size:'giant'})),DisplayError);
 });
+
+test('same-origin bridge publishes data and pins dismissal to the observed revision',async()=>{
+  const {createDisplayBridge}=await import('../apps/display-bridge.js');
+  const requests=[];let frame={schema:1,generation:'service',seq:1,entries:[{publisher:'agent',revision:3,remaining_ms:5000,message:message('text',{body:'Sample'},{ttl_s:5})}]};
+  const got=[];const bridge=createDisplayBridge({surface:{apply:value=>got.push(value)},fetchImpl:async(path,options)=>{
+    requests.push([path,options]);return {ok:true,text:async()=>JSON.stringify({display:frame,settings:{units:'C'},revision:1})};
+  }});
+  bridge.start();await new Promise(resolve=>setTimeout(resolve,10));await bridge.dismiss('agent','sample');bridge.stop();
+  assert.equal(got.length,1);assert.equal(requests[0][0],'/api/display');
+  assert.equal(requests[1][0],'/api/display/dismiss');assert.deepEqual(JSON.parse(requests[1][1].body),{publisher:'agent',id:'sample',revision:3});
+  assert.equal(requests[0][1].credentials,'omit');
+});

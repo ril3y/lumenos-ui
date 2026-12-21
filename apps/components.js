@@ -18,7 +18,7 @@ export function QRLink(value) {
   const modules=document.createElementNS(svg.namespaceURI??'http://www.w3.org/2000/svg','path');
   let path='';for(let r=0;r<count;r++)for(let c=0;c<count;c++)if(qr.isDark(r,c))path+=`M${c+margin} ${r+margin}h1v1h-1z`;
   modules.setAttribute('d',path);modules.setAttribute('fill','#000');svg.append(background,modules);
-  return el('figure',{class:'display-link'},[svg,el('figcaption',{},`Open ${url.host} on your phone`)]);
+  return el('figure',{class:'display-link'},[svg,el('figcaption',{},'Scan to open')]);
 }
 export function el(tag, attributes = {}, children = []) {
   const node = document.createElement(tag);
