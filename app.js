@@ -146,7 +146,7 @@ async function getJSON(url) {
 async function pollState() {
   const st = await getJSON("state.json");
   const set = {...readSettings(),...(savedSettings||{})};
-  apps.updateSettings(set);apps.updateState(st);renderForecast();
+  apps.updateSettings(set);apps.updateState(st);renderForecast();fitFooter();
   const state=apps.store.snapshot();
   auto = !SCENES.includes(set.sceneMode) && (state.sensors.status==="unavailable" || st.auto!==false);
   if(SCENES.includes(set.sceneMode))applyScene(set.sceneMode);
@@ -205,8 +205,23 @@ function renderForecast() {
   const today = days.find((d) => d.day === "Today");
   byId("wxRange").textContent = today ? `H ${today.high}  L ${today.low}` : "";
 }
+/* Keep the footer inside its band: step through the fit levels in idle.css until it fits. */
+let fitKey = "";
+function fitFooter() {
+  const band = document.querySelector(".band-bottom");
+  if (!band || !band.clientHeight) return;
+  const key = [forecastKey, byId("tideWidget").textContent, root.getAttribute("data-text-scale"), innerWidth, innerHeight].join("|");
+  if (key === fitKey) return;
+  fitKey = key;
+  for (let level = 0; level <= 7; level++) {
+    if (level) band.setAttribute("data-fit", String(level)); else band.removeAttribute("data-fit");
+    const box = band.getBoundingClientRect();
+    const parts = [...band.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+    if (parts.every((r) => r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5)) return;
+  }
+}
 function refreshPages() {
-  renderForecast();
+  renderForecast();fitFooter();
   const next = [...cards].filter(Boolean), key = JSON.stringify(next);
   if (key === pageKey) return;
   pageKey = key; pages = next; showPage();
@@ -229,6 +244,8 @@ function boot() {
   if (new URLSearchParams(location.search).get("debug") === "1")
     import("./debug.js").catch((error) => console.warn("[debug] overlay unavailable", error));
   tick(); setInterval(tick, 1000);
+  document.fonts?.ready?.then(() => { fitKey = ""; fitFooter(); });
+  addEventListener("resize", () => { fitKey = ""; fitFooter(); });
   applyScene(timeOfDayScene());
   root.setAttribute("data-wordmark", readSettings().wordmark || "onwake");
   greetWordmark();                       // one greeting on boot
