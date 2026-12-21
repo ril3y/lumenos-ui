@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {normalizeDisplay,DISPLAY_SCHEMA,DisplayError} from '../apps/display-schema.js';
 import {createDisplayQueue} from '../apps/display-state.js';
 import {createDisplaySurface} from '../apps/display.js';
+import {createAppShell} from '../apps/shell.js';
 
 const message=(type='text',content={body:'Sample text',format:'plain'},extra={})=>
   ({schema:1,id:'sample',type,title:'Sample content',content,...extra});
@@ -177,4 +178,27 @@ test('lists and tables paginate rather than shrinking type or clipping all rows'
   display.next();assert.doesNotMatch(root.textContent,/Sample headline 0\b/);
   display.show('sample-agent',message('table',{columns:['Name'],rows:Array.from({length:20},(_,i)=>['Sample row '+i])},{replace:true}));
   assert.match(root.textContent,/Sample row 0/);assert.doesNotMatch(root.textContent,/Sample row 19/);
+});
+
+test('navigation reaches another publisher after the final page',()=>{
+  const host=document.createElement('main');const view=createDisplaySurface({host});
+  view.show('one',message('text',{body:'One'}));
+  view.show('two',message('text',{body:'Two'}));
+  assert.match(host.textContent,/From two/);
+  view.next();assert.match(host.textContent,/From one/);
+  view.next(-1);assert.match(host.textContent,/From two/);
+});
+
+
+test('shell attachment respects sleep, quiet hours and teardown',()=>{
+  globalThis.document=document;const host=document.createElement('main');
+  const shell=createAppShell({now:()=>new Date('2026-12-21T12:00:00Z').getTime()});
+  shell.updateSettings({gesture:false});
+  const view=shell.attachDisplay({host});view.show('sample-agent',message());
+  assert.equal(host.hidden,false);
+  shell.store.set({awake:false});assert.equal(host.hidden,true);
+  shell.store.set({awake:true,quiet:true});assert.equal(host.hidden,true);
+  shell.store.set({quiet:false});assert.equal(host.hidden,false);
+  shell.dispose();assert.equal(host.hidden,true);assert.equal(host.children.length,0);
+  assert.throws(()=>shell.attachDisplay({host}),/disposed/);
 });

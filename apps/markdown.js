@@ -15,6 +15,32 @@
  */
 import {el} from "./components.js";
 
+// Calm, bounded display-API subset. Legacy pushed cards keep their existing
+// parser below. This path has no recursion, effects, colours or picture syntax.
+export function renderDisplayMarkdown(source) {
+  if(typeof source!=='string'||new TextEncoder().encode(source).length>8192)throw new TypeError('Display Markdown bounds');
+  const inline=text=>{
+    const out=[];let from=0;
+    const tokens=/\*\*([^*\n]{1,240})\*\*|`([^`\n]{1,240})`|\*([^*\n]{1,240})\*|\[([^\]\n]{1,240})\]\([^\s)]{0,1024}\)/g;
+    for(const match of text.matchAll(tokens)){
+      if(match.index>from)out.push(document.createTextNode(text.slice(from,match.index)));
+      out.push(match[1]!==undefined?el('strong',{},match[1]):match[2]!==undefined?el('code',{},match[2]):
+        match[3]!==undefined?el('em',{},match[3]):document.createTextNode(match[4]));
+      from=match.index+match[0].length;
+    }
+    if(from<text.length)out.push(document.createTextNode(text.slice(from)));
+    return out;
+  };
+  const out=[];let list=null;
+  for(const line of source.split('\n').slice(0,128)){
+    if(!line.trim()){list=null;continue;}
+    const heading=/^(#{1,3})\s+(.*)$/.exec(line),item=/^[-*]\s+(.*)$/.exec(line);
+    if(item){if(!list){list=el('ul');out.push(list);}list.append(el('li',{},inline(item[1])));}
+    else{list=null;out.push(heading?el('h3',{},inline(heading[2])):el('p',{},inline(line)));}
+  }
+  return out;
+}
+
 const INLINE = /(`+)([^`]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![A-Za-z0-9])_([^_\s](?:[^_]*[^_\s])?)_(?![A-Za-z0-9])|\[([^\]]+)\]\{([^}\n]{0,60})\}|\[([^\]]+)\]\([^)\s]*\)|!\[\]\(thumb:(\d{1,2})\)/;
 const EFFECTS = ["pulse", "glow"];
 

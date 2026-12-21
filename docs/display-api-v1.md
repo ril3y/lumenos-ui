@@ -1,0 +1,128 @@
+# Display v1: schema and renderer checkpoint
+
+Status: local implementation and browser evidence, not a deployed LAN API. Branch
+`feat/typed-display-code-lulu`, based on UI `19b4933`. No Mirror changes.
+
+The agent fetches information; the Mirror displays bounded data in its own
+components. Any agent can use the same protocol. Hermes is an optional client.
+The image-owned `lumenos-control` service owns authentication, scopes, publisher
+identity, quotas, assets and native playback. The signed UI release owns rendering.
+Agents never send HTML, JavaScript, CSS, paths or executable commands.
+
+## One contract
+
+`apps/display-schema.js` exports the executable `normalizeDisplay` validator and
+`DISPLAY_SCHEMA`; `schemas/display-v1.json` is generated from it and checked in
+Node tests. The native service must enforce the same schema plus the domain
+checks: UTF-8 byte limits, control/surrogate rejection, HTTPS QR URL checks and
+exact table row width. JSON Schema annotations alone do not enforce those checks.
+Validate before persistence or publication; renderer validation is defense in depth.
+The service should bound raw request bytes to 64 KiB before parsing JSON.
+
+Common fields: `schema:1`, `id`, `type`, `content`; optional `title`, `source`,
+`priority` (`normal`/`attention`), `ttl_s` (5–3600, default 120), `replace`
+(default false), `dismissible` (default true). IDs and asset IDs are 1–64 ASCII
+letters, digits, `_` or `-`. Unknown fields refuse, including nested objects.
+Publisher is derived from the authenticated key, never from this body.
+
+| Type | Content | Bounds |
+| --- | --- | --- |
+| text | body, format plain/markdown | 8192 UTF-8 bytes, 128 lines |
+| list | items: title, subtitle, source, time, optional thumb_asset_id/link | 20 items; title 160, subtitle 512 bytes |
+| image | asset_id, caption, fit contain/cover | caption 240 bytes |
+| gallery | images: asset_id/caption, fit | 1–8 images |
+| table | columns, rows | 1–6 columns; 20 rows; 256 bytes/cell |
+| media | asset_id, loop:false | registered local video only |
+| audio | sound_id OR asset_id | native capability required |
+| notify | text, level info/warning | 512 bytes |
+
+Titles are 120 bytes and source labels 80 bytes. Agents cannot claim a trusted
+publisher identity through a source label: the header separately shows the
+service-assigned publisher. Images are admitted local asset IDs, not URLs. The
+renderer requests only `/api/display/assets/<id>` when the trusted bridge says it
+exists. That endpoint must authorize kiosk access and return admitted raster
+content with exact MIME, size and decoded pixel limits, never SVG or redirects.
+Remote image ingestion/streaming is deferred; SSRF defenses belong in that
+separate native fetcher, never in a browser URL filter.
+
+HTTPS list links generate QR codes locally. They are not anchors and are never
+fetched by the renderer. QR destinations are untrusted external links; scanning
+is an owner action. Markdown supports simple headings, bullets, emphasis and code;
+links become captions, raw HTML remains literal, agent color/effect syntax is inert.
+
+Example request to the future authenticated endpoint:
+
+```json
+{"schema":1,"id":"headlines","type":"list","title":"Top headlines","ttl_s":120,"replace":true,"content":{"items":[{"title":"Example headline","subtitle":"An agent-provided summary","source":"Example publisher","link":"https://example.org/story"}]}}
+```
+
+## HTTP and MCP mapping
+
+These are the agreed proposed routes/tools for the next service checkpoint,
+not enabled endpoints in this UI change. Existing offline MCP `show_card` is a
+prototype and needs migration to this contract before live use.
+
+| HTTP | MCP tool | Scope / behavior |
+| --- | --- | --- |
+| POST /v1/show | show | cards:write; typed message above |
+| POST /v1/notify | notify | cards:write; notify schema |
+| POST /v1/clear | clear | cards:write; own id only |
+| POST /v1/media/play | media_play | media:control; registered asset |
+| POST /v1/media/pause | media_pause | media:control; unsupported until broker supports pause |
+| POST /v1/media/stop | media_stop | media:control; owned job only |
+| PUT /v1/volume | set_volume | audio:control; native capped range |
+| GET /v1/state | get_state | state:read; capabilities/status, no camera/audio |
+
+Keys/pairing and TLS are prerequisites to enabling LAN routes. No anonymous
+phase-1 endpoint or default key. Request IDs are idempotency keys bound to
+publisher, route and canonical payload; a different payload with the same key
+must conflict. A display acknowledgment means accepted, not seen or played.
+`media`/`audio` display content never grants media scopes or initiates playback.
+The UI play button delegates to a native broker which independently checks owner,
+asset, scope, quarantine and hardware state. No DOM audio/video/autoplay fallback.
+At this checkpoint native audio, pause, volume and video bridges are unavailable;
+the renderer says so. This does not claim speaker headroom or media qualification.
+
+## Renderer bridge
+
+Load `apps/display.css`; call `shell.attachDisplay({host, capabilities, emit,
+onDismiss})` explicitly. The main kiosk has not been connected to a feed here.
+The bridge supplies `imageAssets`, `localVideo`, `localAudio` capabilities; all
+are false by default. It also owns a timer calling `tick()` (for expiry), resize
+updates, and keyboard/gesture navigation calling `next(+1/-1)`; Escape should
+invoke the owner close action. Quiet/asleep states hide the surface without waking
+or changing presence policy. Service TTL continues while hidden.
+
+A snapshot frame passed to `apply` is:
+
+```json
+{"schema":1,"generation":"service-boot-id","seq":7,"entries":[{"publisher":"agent-name","revision":1,"remaining_ms":90000,"message":{"schema":1,"id":"status","type":"text","content":{"body":"Example response"}}}]}
+```
+
+The bridge is trusted local image code, not agent input. Generation changes only
+on service restart; seq increases; per-message revision increases on replacement.
+Repeated snapshots do not extend a deadline. Deletion, owner dismissal and expiry
+cannot resurrect the same revision on an unrelated frame update. Older sequences
+and remembered retired generations refuse. Frame application is atomic on error.
+Replay history is bounded (512 message revisions, 32 generations); this is a
+volatile view, not durable authorization. The service must retain the authoritative
+expiry/dismissal state and never replay a retired generation.
+
+At most 16 entries total and eight per publisher. Attention sorts first on initial
+selection; it does not steal a card the owner is reading. Previous/Next traverse
+pages and then messages. Close is always available, even when an agent requests
+`dismissible:false`; it dismisses the selected message. Service-side dismissal
+must persist for its remaining lifetime. Labels/controls survive progress ticks.
+The bridge must handle native media TTL, stop, and terminal status; hiding or
+removing a DOM card is not proof playback stopped.
+
+## Verification and limitations
+
+Run `npm test`, `python3 -m unittest discover -s release -p test_release.py`, and
+`python3 tests/display-layout.py` (Python Playwright plus Chromium required).
+Browser checks cover eight types at 1080×1920, 1120×860 and 540×960 at DPR 2,
+including stable controls, Close, pagination, no active media/navigation and no
+sample overflow. Screenshots are under `evidence/display-v1/`. Samples explicitly
+say Sample and are not live news. Maximum admitted text may vertically scroll;
+normal lists/tables/text paginate without reducing font size. No device, audio,
+voice, live key, network control service or actual media playback was tested.

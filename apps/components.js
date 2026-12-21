@@ -1,6 +1,25 @@
 /* Original local outline icons and DOM components using the shared widgets.css.
  * Never interprets remote weather/settings text as HTML. No remote icon/font CDN.
  */
+import qrcode from './vendor/qrcode.js';
+
+// Encode only a bounded, already-validated HTTPS URL. Construct numeric SVG
+// modules ourselves: encoder HTML helpers and remote QR services are never used.
+export function QRLink(value) {
+  const url=new URL(value);
+  if(url.protocol!=='https:'||url.username||url.password||url.href.length>1024)throw new TypeError('Invalid QR link');
+  const qr=qrcode(0,'M');qr.addData(url.href,'Byte');qr.make();
+  const count=qr.getModuleCount(),margin=4,size=count+margin*2;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  for(const [k,v]of Object.entries({viewBox:`0 0 ${size} ${size}`,role:'img','aria-label':`QR code for ${url.hostname}`,
+    class:'display-qr','shape-rendering':'crispEdges'}))svg.setAttribute(k,v);
+  const background=document.createElementNS(svg.namespaceURI??'http://www.w3.org/2000/svg','rect');
+  for(const [k,v]of Object.entries({width:size,height:size,fill:'#fff'}))background.setAttribute(k,v);
+  const modules=document.createElementNS(svg.namespaceURI??'http://www.w3.org/2000/svg','path');
+  let path='';for(let r=0;r<count;r++)for(let c=0;c<count;c++)if(qr.isDark(r,c))path+=`M${c+margin} ${r+margin}h1v1h-1z`;
+  modules.setAttribute('d',path);modules.setAttribute('fill','#000');svg.append(background,modules);
+  return el('figure',{class:'display-link'},[svg,el('figcaption',{},`Open ${url.host} on your phone`)]);
+}
 export function el(tag, attributes = {}, children = []) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {

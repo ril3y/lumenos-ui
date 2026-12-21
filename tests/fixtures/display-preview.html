@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local display contract preview</title><link rel="stylesheet" href="../../apps/display.css"><style>body{margin:0;background:#080b10}</style><main id="display"></main><script type="module">
+import {createDisplaySurface} from '../../apps/display.js';
+const kind=new URLSearchParams(location.search).get('type')||'list';
+const samples={
+list:{items:Array.from({length:5},(_,i)=>({title:'Sample headline '+(i+1)+': a clear summary',subtitle:'Sample content for layout checks. These are not live news reports.',source:'Sample publisher',link:'https://example.invalid/news/'+i}))},
+text:{body:'Sample message. **Strong words** and `plain code` stay readable.\n\nThe agent supplies content; the Mirror owns its appearance.',format:'markdown'},
+table:{columns:['Sample name','Status','Details'],rows:[['Example one','Ready','Sample table data'],['Example two','Waiting','Another sample row']]},
+notify:{text:'Sample notification: your report is ready.',level:'info'},
+image:{asset_id:'sample-image',caption:'Sample image — asset bridge unavailable'},
+gallery:{images:[{asset_id:'sample-image',caption:'Sample gallery'}]},
+media:{asset_id:'sample-video',loop:false},audio:{sound_id:'sample-chime'}
+};
+const view=createDisplaySurface({host:document.querySelector('#display')});
+view.show('sample-agent',{schema:1,id:'sample',type:kind,title:'Sample '+kind,source:'Local preview · no network',ttl_s:120,content:samples[kind]});
+window.displayView=view;window.previewReady=true;
+</script></html>
