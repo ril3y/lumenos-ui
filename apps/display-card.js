@@ -7,7 +7,7 @@ import {createDisplayQueue} from './display-state.js';
 
 const chunks=(values,n)=>{const out=[];for(let i=0;i<values.length;i+=n)out.push(values.slice(i,i+n));return out.length?out:[[]];};
 const titleFor={text:'Message',list:'List',image:'Image',gallery:'Gallery',table:'Table',media:'Video',audio:'Sound',notify:'Notice'};
-export function createDisplayCard({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},bounds=null,onLayout=()=>{}}) {
+export function createDisplayCard({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},bounds=null,onLayout=()=>{},remainingFor=null}) {
   const queue=createDisplayQueue({clock});
   const caps=Object.freeze({imageAssets:capabilities.imageAssets===true,localVideo:capabilities.localVideo===true,
                             localAudio:capabilities.localAudio===true});
@@ -120,7 +120,10 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     // No touch on a mirror: multi-page content advances on its own (brief: lists 10 s, text 12 s).
     const period=entry.message.type==='text'?12000:10000;
     if(pages.length>1&&clock()-pageSince>=period){page=(page+1)%pages.length;pageSince=clock();}
-    lifetime.style.setProperty('--lifetime',String(Math.max(0,Math.min(1,entry.remaining_ms/(entry.message.ttl_s*1000)))));
+    // The owner of the lifetime is the outer queue (the surface); a re-created window must never refill it.
+    const outer=typeof remainingFor==='function'?remainingFor(entry.publisher,entry.message.id):null;
+    const remaining=Number.isFinite(outer)?Math.min(outer,entry.remaining_ms):entry.remaining_ms;
+    lifetime.style.setProperty('--lifetime',String(Math.max(0,Math.min(1,remaining/(entry.message.ttl_s*1000)))));
     const key=messageKey+'|'+page+'|'+JSON.stringify(pages[page]);
     if(identity!==key){
       host.setAttribute('data-size',entry.message.size);host.setAttribute('data-placement',entry.message.placement);host.setAttribute('data-type',entry.message.type);host.setAttribute('data-compact',String((bounds?.height??1920)<600));
@@ -135,7 +138,9 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     const perPage=entry.message.type==='list'?pages[page].length:entry.message.type==='table'?pages[page].rows.length:entry.message.type==='text'?textLines:0;
     if(perPage>1&&host.isConnected&&host.clientHeight>0&&host.scrollHeight>host.clientHeight+1){fitCap=perPage-1;identity='';page=0;return render();}
     counter.textContent=(page+1)+' / '+pages.length;counter.setAttribute('aria-label','Page '+(page+1)+' of '+pages.length);
-    if(dotsKey!==page+'/'+pages.length){dots.replaceChildren(...pages.map((_,i)=>el('i',{class:i===page?'on':''})));dotsKey=page+'/'+pages.length;}
+    // At most seven dots: a sliding window keeps the active one inside the card.
+    if(dotsKey!==page+'/'+pages.length){const shown=Math.min(7,pages.length),start=Math.max(0,Math.min(page-3,pages.length-shown));
+      dots.replaceChildren(...Array.from({length:shown},(_,i)=>el('i',{class:start+i===page?'on':''})));dotsKey=page+'/'+pages.length;}
     footer.setAttribute('data-pages',String(pages.length));
     previous.disabled=following.disabled=pages.length<2&&queue.snapshot().length<2;host.hidden=false;
   }

@@ -130,7 +130,7 @@
    (there is no touch). A hairline at the top shows how long the card has left; dots
    show pages, which advance on their own. Owner dismissal stays on the button/voice. */
 @font-face { font-family:"Manrope"; font-style:normal; font-weight:200 800; font-display:block;
-  src:local("Manrope"),url("../fonts/manrope-latin.woff2") format("woff2"); }
+  src:url("../fonts/manrope-latin.woff2") format("woff2"); } /* bundled first: reproducible metrics */
 .typed-display { font-family:"Manrope",system-ui,sans-serif; color:#f4f2ee; --muted:#a9a6a0; --accent:#c1f3e2;
   font-feature-settings:"tnum" 0; -webkit-font-smoothing:antialiased; }
 .typed-display ::selection { background:#c1f3e2; color:#000; }
@@ -188,7 +188,10 @@
 
 /* Toast: a single line of news in the toast lane, right-aligned, led by a sea-glass mark. */
 .typed-display[data-placement=toast] { padding:24px 0 0; gap:0; align-items:flex-end; text-align:right; }
-.typed-display[data-placement=toast] .display-head { display:none; }
+/* Toasts and notifications draw no heading, but the head stays in the layout at zero height so
+   its Close button remains focusable (revealed on focus). */
+.typed-display[data-placement=toast] .display-head { height:0; min-height:0; margin:0; overflow:visible; }
+.typed-display[data-placement=toast] .display-head>div { display:none; }
 .typed-display[data-placement=toast] .display-notice { border:0; padding:0; margin:0; font-size:var(--type-read); font-weight:550;
   line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; text-wrap:balance; }
 .typed-display[data-placement=toast] .display-notice::before { content:""; display:inline-block; width:14px; height:14px; margin:0 16px 4px 0;
@@ -204,7 +207,9 @@
 /* A notification never pages: in any placement it is clamped (full text belongs in a card). */
 .typed-display .display-notice { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
 /* A notification carries no title of its own outside the Stage. */
-.typed-display[data-type=notify]:not([data-placement=stage]) .display-head { display:none; }
+.typed-display[data-type=notify]:not([data-placement=stage]) .display-head { height:0; min-height:0; margin:0; overflow:visible; }
+.typed-display[data-type=notify]:not([data-placement=stage]) .display-head>div { display:none; }
+.typed-display .platform-button:focus-visible { opacity:1; z-index:1; background:#000; }
 /* Pictures need the height: their card title stays on one line. */
 .typed-display[data-type=image]:not([data-placement=stage]) .display-head h2,.typed-display[data-type=gallery]:not([data-placement=stage]) .display-head h2 { -webkit-line-clamp:1; }
 .typed-display[data-compact=true]:not([data-placement=stage]) .display-source { display:none; }

@@ -58,7 +58,8 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
         const node=el('section',{class:'display-window','data-window-placement':placement,tabindex:'0'});
         node.addEventListener('pointerdown',()=>{selected=row.key;});node.addEventListener('focusin',()=>{selected=row.key;});
         node.style.setProperty('--window-height',height+'px');node.style.setProperty('--window-width',width+'px');
-        const view=createDisplayCard({host:node,clock,capabilities,emit,bounds:{width,height},onLayout:()=>render(),onDismiss:(publisher,id)=>{
+        const view=createDisplayCard({host:node,clock,capabilities,emit,bounds:{width,height},onLayout:()=>render(),
+          remainingFor:(publisher,id)=>queue.snapshot().find(x=>x.publisher===publisher&&x.message.id===id)?.remaining_ms??null,onDismiss:(publisher,id)=>{
           queue.dismiss(publisher,id);onDismiss(publisher,id);render();
         }});
         view.setTextScale(scale);view.setContext(context);view.show(row.publisher,row.message);
