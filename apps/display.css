@@ -85,3 +85,41 @@
 @media(max-width:650px),(max-height:1399px) { .typed-display .display-list-visuals .display-picture { width:120px; height:100px; } }
 /* Author display styles must never override the semantic hidden state. */
 .typed-display [hidden] { display:none !important; }
+
+/* Ambient placement is transparent outside its bounded cards. */
+.display-surface { position:fixed; inset:0; z-index:100; pointer-events:none; background:transparent; }
+.display-surface[hidden],.display-surface [hidden] { display:none !important; }
+.display-placement-lane { position:absolute; left:var(--lane-left); top:var(--lane-top); width:var(--lane-width); height:var(--lane-height); display:flex; flex-direction:column; gap:16px; align-items:flex-start; }
+.display-surface[data-mode=stage] .display-placement-lane { inset:0; width:100%; height:100%; }
+.display-window { pointer-events:auto; }
+.typed-display[data-placement=card],.typed-display[data-placement=toast],.typed-display[data-placement=half] { position:relative; inset:auto; width:var(--window-width); height:var(--window-height); flex-shrink:0; padding:16px; gap:12px; border:1px solid #536071; border-radius:16px; background:#000; overflow:hidden; }
+.typed-display[data-placement=toast] { align-self:flex-end; }
+.typed-display:not([data-placement=stage]) .display-context { display:none; }
+.typed-display:not([data-placement=stage]) .display-head { padding-bottom:8px; gap:16px; }
+.typed-display:not([data-placement=stage]) .display-head h2 { font-size:var(--type-read); -webkit-line-clamp:1; margin:4px 0; }
+.typed-display:not([data-placement=stage]) .display-source { display:none; }
+
+.typed-display:not([data-placement=stage]) .display-footer { padding-top:8px; gap:12px; }
+.typed-display:not([data-placement=stage]) .platform-button { padding:8px 12px; }
+.typed-display:not([data-placement=stage]) .display-list-visuals .display-picture { height:100px; width:120px; }
+.typed-display:not([data-placement=stage]) .display-link { width:120px; }
+.typed-display:not([data-placement=stage]) .display-link figcaption { display:none; }
+.typed-display:not([data-placement=stage]) .display-list-item { grid-template-columns:minmax(0,1fr) 120px; gap:16px; padding-bottom:8px; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-subtitle,.typed-display[data-compact=true]:not([data-placement=stage]) .display-item-meta,.typed-display[data-compact=true]:not([data-placement=stage]) .display-list-visuals .display-picture { display:none; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-list-copy h3 { -webkit-line-clamp:1; }
+.typed-display:not([data-placement=stage]) .display-notice { padding:8px; }
+.typed-display:not([data-placement=stage]) .display-unavailable { padding:8px; }
+.typed-display:not([data-placement=stage]) .display-table th,.typed-display:not([data-placement=stage]) .display-table td { padding:8px; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table th .display-cell { -webkit-line-clamp:1; }
+
+.typed-display:not([data-placement=stage]) .display-body>p:last-child { margin-bottom:0; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table { line-height:1.2; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table th { font-size:var(--type-meta); }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table th,.typed-display[data-compact=true]:not([data-placement=stage]) .display-table td { padding:4px; }
+/* A short toast has one close action; it does not reserve a full card heading. */
+.typed-display[data-placement=toast] { padding:12px; gap:8px; }
+.typed-display[data-placement=toast] .display-head { padding-bottom:0; border:0; }
+.typed-display[data-placement=toast] .display-head h2 { display:none; }
+.typed-display[data-placement=toast] .display-notice { border:0; padding:0; }
+.typed-display[data-placement=toast] .platform-button { padding:4px 8px; }
+.typed-display[data-placement=stage] { width:100%; height:100dvh; flex-shrink:0; }

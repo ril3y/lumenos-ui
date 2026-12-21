@@ -1,4 +1,5 @@
 """Maximum admitted payloads at every owner text scale. Local samples only."""
+import argparse
 import struct
 import zlib
 from functools import partial
@@ -7,6 +8,7 @@ from pathlib import Path
 from threading import Thread
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
+parser=argparse.ArgumentParser();parser.add_argument('--placement',choices=['toast','card','half','stage'],default='stage');args=parser.parse_args()
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 def png_chunk(name,data):return struct.pack('!I',len(data))+name+data+struct.pack('!I',zlib.crc32(name+data))
@@ -22,9 +24,10 @@ try:
             page.route('**/api/display/assets/**',lambda route:route.fulfill(content_type='image/png',body=PIXEL))
             for scale in [.85,1,1.25,1.5]:
                 for kind in ['text','list','table','notify','image','gallery','media','audio']:
-                    page.goto(f'http://127.0.0.1:{server.server_port}/tests/fixtures/display-preview.html?maximum=1&type={kind}&scale={scale}')
+                    page.goto(f'http://127.0.0.1:{server.server_port}/tests/fixtures/display-preview.html?maximum=1&type={kind}&scale={scale}&placement={args.placement}')
                     page.wait_for_function('window.previewReady===true')
-                    page.locator('.display-image').evaluate_all('(images)=>Promise.all(images.map(image=>image.decode()))')
+                    if kind in ('image','gallery'):assert page.locator('.display-image:visible').count()==1
+                    page.locator('.display-image:visible').evaluate_all('(images)=>Promise.race([Promise.all(images.map(image=>image.decode())),new Promise((_,reject)=>setTimeout(()=>reject(Error("Visible image decode stalled")),3000))])')
                     if kind in ('image','gallery','list'):
                         assert page.locator('.display-picture .display-unavailable:visible').count()==0
                     result=page.evaluate('''()=>{
@@ -35,12 +38,12 @@ try:
                         if(host.scrollHeight>host.clientHeight+1)throw Error('vertical overflow page '+i+' '+host.scrollHeight+'/'+host.clientHeight);
                         if(document.documentElement.scrollWidth>innerWidth)throw Error('horizontal overflow');
                         const h=host.querySelector('.display-head').getBoundingClientRect(),b=host.querySelector('.display-body').getBoundingClientRect(),f=host.querySelector('.display-footer').getBoundingClientRect();
-                        if(h.bottom>b.top+1||b.bottom>f.top+1)throw Error('band overlap');
+                        if(h.bottom>b.top+1||(getComputedStyle(host.querySelector('.display-footer')).display!=='none'&&b.bottom>f.top+1))throw Error('band overlap');
                         checked++;view.next();
                       }
                       return checked;
                     }''')
-                    if width==1080:
+                    if width==1080 and args.placement=='stage':
                         values=page.locator('.typed-display').evaluate('''(host)=>Object.fromEntries(['display','hero','title','glance','read','meta'].map(name=>{const probe=document.createElement('span');probe.style.position='fixed';probe.style.visibility='hidden';probe.style.fontSize='var(--type-'+name+')';host.append(probe);const value=parseFloat(getComputedStyle(probe).fontSize);probe.remove();return [name,value];}))''')
                         assert all(abs(values[key]-expected*scale)<.001 for key,expected in dict(display=150,hero=120,title=64,glance=48,read=36,meta=28).items()),values
                         assert page.locator('.display-head h2').evaluate('(x)=>Number.parseFloat(getComputedStyle(x).fontSize)')==64*scale
@@ -48,10 +51,11 @@ try:
                         assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingTop')=='200px'
                         assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingLeft')=='60px'
                     assert page.get_by_role('button',name='Close',exact=True).is_visible()
-                    assert page.get_by_role('button',name='Next',exact=True).is_visible()
-                    assert page.get_by_role('button',name='Previous',exact=True).is_visible()
-                    path=ROOT/f'evidence/display-v1/scale-{scale}-{kind}-{width}x{height}-dpr{dpr}.png'
+                    if args.placement=='stage' or page.locator('.display-footer:visible').count():assert page.get_by_role('button',name='Next',exact=True).is_visible()
+                    if args.placement=='stage' or page.locator('.display-footer:visible').count():assert page.get_by_role('button',name='Previous',exact=True).is_visible()
+                    path=ROOT/f'evidence/display-v1/scale-{args.placement}-{scale}-{kind}-{width}x{height}-dpr{dpr}.png'
                     page.screenshot(path=str(path));count+=1;pages+=result
+                print(f'{args.placement} {width}x{height} scale {scale}: all eight types PASS',flush=True)
             page.close()
-        browser.close();print(f'{count} maximum-content scale/view states; {pages} pages checked without overlap/scroll; all four factors PASS')
+        browser.close();print(f'{args.placement}: {count} maximum-content scale/view states; {pages} pages checked without overlap/scroll; all four factors PASS')
 finally:server.shutdown();server.server_close()

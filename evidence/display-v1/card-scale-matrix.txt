@@ -1,0 +1,13 @@
+card 1080x1920 scale 0.85: all eight types PASS
+card 1080x1920 scale 1: all eight types PASS
+card 1080x1920 scale 1.25: all eight types PASS
+card 1080x1920 scale 1.5: all eight types PASS
+card 1120x860 scale 0.85: all eight types PASS
+card 1120x860 scale 1: all eight types PASS
+card 1120x860 scale 1.25: all eight types PASS
+card 1120x860 scale 1.5: all eight types PASS
+card 540x960 scale 0.85: all eight types PASS
+card 540x960 scale 1: all eight types PASS
+card 540x960 scale 1.25: all eight types PASS
+card 540x960 scale 1.5: all eight types PASS
+card: 96 maximum-content scale/view states; 4528 pages checked without overlap/scroll; all four factors PASS

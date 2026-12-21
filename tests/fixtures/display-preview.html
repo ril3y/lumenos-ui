@@ -20,6 +20,6 @@ if(maximum){
 }
 const view=createDisplaySurface({host:document.querySelector('#display'),capabilities:{imageAssets:maximum}});
 view.setTextScale(scale);
-view.show(maximum?'W'.repeat(64):'sample-agent',{schema:1,id:'sample',type:kind,title:maximum?'W'.repeat(120):'Sample '+kind,source:maximum?'W'.repeat(80):'Local preview · no network',ttl_s:120,content:samples[kind]});
+view.show(maximum?'W'.repeat(64):'sample-agent',{schema:1,id:'sample',type:kind,title:maximum?'W'.repeat(120):'Sample '+kind,source:maximum?'W'.repeat(80):'Local preview · no network',ttl_s:120,placement:query.get('placement')||'stage',content:samples[kind]});
 window.displayView=view;window.previewReady=true;
 </script></html>

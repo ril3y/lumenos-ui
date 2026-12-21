@@ -8,7 +8,9 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       if(!response.ok)throw Error('Display bridge unavailable');
       const raw=await response.text();if(raw.length>1048576)throw Error('Display feed too large');
       const value=JSON.parse(raw);if(stopped)return;
-      surface.apply(value.display);frame=value.display;onSettings(value.settings,value.revision);onStatus('connected');
+      const previous=frame;frame=value.display;
+      try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
+      onSettings(value.settings,value.revision);onStatus('connected');
     }catch{if(!stopped)onStatus('unavailable');}
     finally{clearTimeout(timeout);busy=false;if(!stopped)timer=setTimeout(poll,interval);}
   }

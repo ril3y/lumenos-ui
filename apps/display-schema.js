@@ -26,7 +26,7 @@ const CONTENT = {
 const COMMON=object({schema:{const:1},id,type:{enum:Object.keys(CONTENT)},title:string(120,{default:''}),
   source:string(80,{default:''}),priority:{enum:['normal','attention'],default:'normal'},
   ttl_s:{type:'integer',minimum:5,maximum:3600,default:120},replace:{type:'boolean',default:false},
-  dismissible:{type:'boolean',default:true},size:{enum:['glance','read']},content:{}},['schema','id','type','content']);
+  dismissible:{type:'boolean',default:true},size:{enum:['glance','read']},placement:{enum:['toast','card','half','stage']},content:{}},['schema','id','type','content']);
 export const DISPLAY_SCHEMA = {
   $schema:'https://json-schema.org/draft/2020-12/schema',
   $id:'urn:lumenos:display:1',title:'LumenOS typed display v1',...COMMON,
@@ -83,7 +83,8 @@ function validate(schema,value,path) {
 export function normalizeDisplay(raw) {
   const value=validate(COMMON,raw,'display');
   value.content=validate(CONTENT[value.type],raw.content,'display.content');
-  if(!value.size)value.size=(value.type==='text'&&Array.from(value.content.body).length>600||value.type==='list'&&value.content.items.length>5)?'read':'glance';
+  if(!value.placement)value.placement=value.type==='notify'?'toast':value.type==='media'?'stage':'card';
+  if(!value.size)value.size=value.type==='notify'?'read':(value.type==='text'&&Array.from(value.content.body).length>600||value.type==='list'&&value.content.items.length>5)?'read':'glance';
   if(value.type==='table')value.content.columns=value.content.columns.map(c=>typeof c==='string'?{label:c,priority:2}:c);
   if(value.type==='table')fail(value.content.rows.every(row=>row.length===value.content.columns.length),'table row width');
   if(value.type==='text')fail(value.content.body.split('\n').length<=128,'text line limit');

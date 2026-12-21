@@ -21,7 +21,7 @@ The service should bound raw request bytes to 64 KiB before parsing JSON.
 
 Common fields: `schema:1`, `id`, `type`, `content`; optional `title`, `source`,
 `priority` (`normal`/`attention`), `ttl_s` (5–3600, default 120), `replace`
-(default false), `dismissible` (default true). IDs and asset IDs are 1–64 ASCII
+(default false), `dismissible` (default true), `placement` (toast/card/half/stage). IDs and asset IDs are 1–64 ASCII
 letters, digits, `_` or `-`. Unknown fields refuse, including nested objects.
 Publisher is derived from the authenticated key, never from this body.
 
@@ -106,9 +106,7 @@ Replay history is bounded (512 message revisions, 32 generations); this is a
 volatile view, not durable authorization. The service must retain the authoritative
 expiry/dismissal state and never replay a retired generation.
 
-At most 16 entries total and eight per publisher. Attention sorts first on initial
-selection; it does not steal a card the owner is reading. Previous/Next traverse
-pages and then messages. Close is always available, even when an agent requests
+At most 16 entries total and eight per publisher. Priority is advisory; it never grants a right to wake the display or bypass placement. Previous/Next controls page the selected card; keyboard navigation can move between cards. Close is always available, even when an agent requests
 `dismissible:false`; it dismisses the selected message. Service-side dismissal
 must persist for its remaining lifetime. Labels/controls survive progress ticks.
 The bridge must handle native media TTL, stop, and terminal status; hiding or
@@ -177,3 +175,34 @@ and 3,199 pages. Admitted images are local synthetic valid PNG fixtures and must
 decode; no remote resource is fetched. Assertions include six exact token values,
 fixed physical Stage margins, visible controls, no band overlap or scroll, and no
 spurious image-error placeholder. Screenshots: `evidence/display-v1/scale-*.png`.
+
+## Placement (supersedes default Stage takeover)
+
+Without placement, notify uses toast, media/video uses stage, and text/list/table/
+image/gallery/audio use card. Only explicit half/stage (or the video default)
+reserves a takeover. The placement enum is data; arbitrary coordinates/styles
+are refused. The MCP show/notify tools expose the same optional named placement
+parameter and refuse conflicting body/argument placements.
+
+Ambient card/toast windows leave the shell visible around them. Cards occupy
+the middle field, at most 960×1000 on the physical canvas. Their actual header,
+content and controls are measured: a short card is not padded to a full Stage.
+Single-page cards omit a redundant pager. Several cards stack with 16px spacing;
+the oldest is dismissed when the field is full, and toasts are limited to three.
+Dismissal is sent to the service for the observed revision, including evictions
+during arrival of a new feed snapshot. It is not merely a hidden stale DOM node.
+Half reserves the lower half with the top ambient widgets still visible; Stage
+uses the approved full Stage. New Stage/half views replace older views of that
+placement. Closing/expiring them reveals remaining ambient cards. Quiet/sleep
+policy still hides every placement without waking the Mirror.
+
+The short dev-call script is in the companion image repository at
+`services/lumenos-control/host/demo-display.py`, with setup in `DEV-CALLS.md`.
+It makes actual curl + MCP calls over pinned TLS, uses sample data, and does not
+request Stage unless the operator passes --include-stage. It was tested against
+a local synthetic runtime, not the actual Mirror.
+
+Placement evidence: `placement-browser.txt`, ambient-two-cards-*.png, half/stage
+screenshots at all four factors; `card-scale-matrix.txt` (96 states/4528 pages)
+and `stage-scale-matrix.txt` (96 states/3143 pages). These supersede the older
+single-Stage scale screenshots as the current product behavior.

@@ -131,7 +131,7 @@ test('news list uses the component shell; agent links only create local QR, no a
 
 test('HTML, Markdown styles and external image syntax are never interpreted',()=>{
   const {root,display}=surface();
-  display.show('sample-agent',message('text',{body:'<script>x</script> **bold** [x]{pulse #f00} ![](https://evil/x.png)',format:'markdown'}));
+  display.show('sample-agent',message('text',{body:'<script>x</script> **bold** [x]{pulse #f00} ![](https://evil/x.png)',format:'markdown'},{placement:'stage'}));
   assert.match(root.textContent,/<script>x<\/script>/);assert.match(root.textContent,/pulse #f00/);
   assert.ok(nodes(root).some(n=>n.tag==='strong'));
   assert.ok(nodes(root).every(n=>!['script','iframe','video','audio','img','a'].includes(n.tag)));
@@ -159,7 +159,7 @@ test('native play is explicit and late replies cannot update a replacement messa
   display.show('sample-agent',message('media',{asset_id:'registered-video'}));assert.deepEqual(effects,[]);
   const play=nodes(root).find(n=>n.tag==='button'&&n.textContent==='Play video');const task=play.listeners.click();
   assert.equal(effects[0][0],'media.play');
-  display.show('sample-agent',message('text',{body:'Sample replacement'},{replace:true}));finish({ok:true});await task;
+  display.show('sample-agent',message('text',{body:'Sample replacement'},{replace:true,placement:'stage'}));finish({ok:true});await task;
   assert.doesNotMatch(root.textContent,/accepted/);assert.match(root.textContent,/Sample replacement/);
 });
 
@@ -262,4 +262,14 @@ test('stage takeover is explicit and closing it reveals the ambient cards again'
   display.show('agent',message('text',{body:'Explicit stage'},{id:'stage',placement:'stage'}));
   assert.equal(root.attributes['data-mode'],'stage');
   display.clear('agent','stage');assert.equal(root.attributes['data-mode'],'ambient');assert.match(root.textContent,/Ambient/);
+});
+
+test('overflow dismissal during feed application is bound to that arriving frame',async()=>{
+  const {createDisplayBridge}=await import('../apps/display-bridge.js');let bridge;const writes=[];
+  const frame={schema:1,generation:'service',seq:1,entries:[{publisher:'agent',revision:7,remaining_ms:5000,message:message('text',{body:'x'},{ttl_s:5})}]};
+  bridge=createDisplayBridge({surface:{apply(){bridge.dismiss('agent','sample');}},fetchImpl:async(path,options)=>{
+    if(options.method==='POST')writes.push(JSON.parse(options.body));return {ok:true,text:async()=>JSON.stringify({display:frame,settings:{}})};
+  }});
+  bridge.start();await new Promise(resolve=>setTimeout(resolve,10));bridge.stop();
+  assert.deepEqual(writes,[{publisher:'agent',id:'sample',revision:7}]);
 });
