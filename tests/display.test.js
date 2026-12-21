@@ -63,10 +63,27 @@ test('publisher namespace, replace and expiry never let one agent overwrite anot
 
 test('duplicate accepted revision cannot renew TTL; stale feed revisions refuse',()=>{
   let now=0;const q=createDisplayQueue({clock:()=>now});const value=message('text',{body:'Sample'},{ttl_s:5});
-  q.apply({generation:'service-a',seq:1,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
-  now=4000;q.apply({generation:'service-a',seq:1,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
+  q.apply({schema:1,generation:'service-a',seq:1,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
+  now=4000;q.apply({schema:1,generation:'service-a',seq:1,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
   now=5001;assert.equal(q.snapshot().length,0);
-  assert.throws(()=>q.apply({generation:'service-a',seq:0,entries:[]}),/stale/);
+  assert.throws(()=>q.apply({schema:1,generation:'service-a',seq:0,entries:[]}),/stale/);
+});
+
+test('expired or owner-dismissed revision cannot reappear on an unrelated feed update',()=>{
+  let now=0;const q=createDisplayQueue({clock:()=>now}),value=message('text',{body:'Sample'},{ttl_s:5});
+  const frame=seq=>({schema:1,generation:'service-a',seq,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
+  q.apply(frame(1));now=5001;assert.equal(q.snapshot().length,0);q.apply(frame(2));assert.equal(q.snapshot().length,0);
+  const newer=frame(3);newer.entries[0].revision=2;q.apply(newer);q.dismiss('agent-a','sample');
+  newer.seq=4;q.apply(newer);assert.equal(q.snapshot().length,0);
+});
+
+test('retired service generations and invalid partial frames cannot replace live state',()=>{
+  const q=createDisplayQueue();
+  const frame=(generation,seq)=>({schema:1,generation,seq,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:message()}]});
+  q.apply(frame('old',1));q.apply(frame('new',1));assert.throws(()=>q.apply(frame('old',2)),/retired/);
+  const partial=frame('new',2);partial.entries.push({publisher:'bad',revision:2,remaining_ms:5000,message:{schema:99}});
+  assert.throws(()=>q.apply(partial),DisplayError);assert.equal(q.snapshot().length,1);
+  assert.throws(()=>q.apply({...frame('new',2),schema:2}),DisplayError);
 });
 
 test('owner dismissal always works even if agent asks for nondismissible content',()=>{
@@ -133,6 +150,16 @@ test('missing native capabilities do not create DOM playback or claim it played'
     assert.match(root.textContent,/unavailable/i);assert.ok(nodes(root).every(n=>!['video','audio'].includes(n.tag)));
   }
   assert.deepEqual(effects,[]);
+});
+
+test('native play is explicit and late replies cannot update a replacement message',async()=>{
+  let finish;const pending=new Promise(resolve=>{finish=resolve;});const effects=[];
+  const {root,display}=surface({capabilities:{localVideo:true},emit:(...args)=>{effects.push(args);return pending;}});
+  display.show('sample-agent',message('media',{asset_id:'registered-video'}));assert.deepEqual(effects,[]);
+  const play=nodes(root).find(n=>n.tag==='button'&&n.textContent==='Play video');const task=play.listeners.click();
+  assert.equal(effects[0][0],'media.play');
+  display.show('sample-agent',message('text',{body:'Sample replacement'},{replace:true}));finish({ok:true});await task;
+  assert.doesNotMatch(root.textContent,/accepted/);assert.match(root.textContent,/Sample replacement/);
 });
 
 test('same-content ticks preserve controls and owner close; expiry restores idle',()=>{
