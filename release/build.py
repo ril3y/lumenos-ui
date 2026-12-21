@@ -30,7 +30,7 @@ COMPONENT = 'ui'
 PLATFORM_API = 2
 WWW_FILES = ('index.html', 'app.js', 'theme.css', 'widgets.css', 'settings.html',
              'settings.js', 'gestures.js', 'debug.js')
-WWW_DIRS = {'apps': ('.js', '.css'), 'logos': ('.svg',), 'fonts': ('.ttf', '.txt')}
+WWW_DIRS = {'apps': ('.js', '.css'), 'logos': ('.svg',), 'fonts': ('.ttf', '.woff2', '.txt')}
 LIB_FILES = ('lumenos-ui-state.py', 'lumenos-conditions.py', 'lumenos-brief.py',
              'lumenos-push.py', 'lumenos-sources.py')
 LIB_DIRS = {'sources': ('.py',)}
