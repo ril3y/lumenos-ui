@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {normalizeDisplay,DISPLAY_SCHEMA,DisplayError} from '../apps/display-schema.js';
+import {createDisplayQueue} from '../apps/display-state.js';
+import {createDisplaySurface} from '../apps/display.js';
+
+const message=(type='text',content={body:'Sample text',format:'plain'},extra={})=>
+  ({schema:1,id:'sample',type,title:'Sample content',content,...extra});
+const list=()=>message('list',{items:[{title:'Sample headline',subtitle:'Sample summary',source:'Sample publisher',
+                                    link:'https://example.invalid/sample'}]});
+
+test('one exported schema generates the API artifact; all supported types normalize',()=>{
+  assert.deepEqual(JSON.parse(fs.readFileSync(new URL('../schemas/display-v1.json',import.meta.url))),DISPLAY_SCHEMA);
+  for(const [type,content] of [
+    ['text',{body:'Sample **text**',format:'markdown'}],['list',{items:[]}],
+    ['image',{asset_id:'admitted-image'}],['gallery',{images:[{asset_id:'admitted-image'}]}],
+    ['table',{columns:['Name'],rows:[['Sample']]}],['media',{asset_id:'registered-video'}],
+    ['audio',{sound_id:'registered-chime'}],['audio',{asset_id:'registered-audio'}],
+    ['notify',{text:'Sample notice',level:'info'}],
+  ]){
+    const value=normalizeDisplay(message(type,content));
+    assert.equal(value.type,type);assert.equal(value.ttl_s,120);assert.equal(value.replace,false);
+    assert.ok(Object.isFrozen(value.content));
+  }
+});
+
+test('unknown versions, fields, URLs as assets and active content refuse',()=>{
+  for(const value of [message('html',{}),message('text',{body:'x',html:'<b>x</b>'}),
+    message('image',{url:'https://example.invalid/a.jpg'}),message('media',{url:'https://example.invalid/v.mp4'}),
+    message('text',{body:'x'},{schema:2}),message('text',{body:'x'},{style:'color:red'}),
+    message('text',{body:'x'},{ttl_s:0}),message('text',{body:'x'},{ttl_s:true}),
+    message('media',{asset_id:'registered-video',loop:true})])assert.throws(()=>normalizeDisplay(value),DisplayError);
+});
+
+test('byte, nesting, row, column, image and item bounds are real',()=>{
+  for(const value of [message('text',{body:'界'.repeat(3000)}),
+    message('list',{items:Array.from({length:21},()=>({title:'x'}))}),
+    message('table',{columns:['A','B'],rows:[['only one cell']]}),
+    message('table',{columns:Array(7).fill('A'),rows:[]}),
+    message('gallery',{images:Array.from({length:9},()=>({asset_id:'a'}))}),
+    message('image',{asset_id:'../../state.json'}),message('audio',{sound_id:'a',asset_id:'b'}),
+    message('text',{body:'\ud800'}),message('text',{body:'\u0000'})])assert.throws(()=>normalizeDisplay(value),DisplayError);
+});
+
+test('links are bounded HTTPS QR data, never a navigation or resource URL',()=>{
+  assert.equal(normalizeDisplay(list()).content.items[0].link,'https://example.invalid/sample');
+  for(const link of ['javascript:alert(1)','data:text/html,x','file:///etc/passwd','https://user:pw@example.invalid/x']){
+    const value=list();value.content.items[0].link=link;
+    assert.throws(()=>normalizeDisplay(value),DisplayError);
+  }
+});
+
+test('publisher namespace, replace and expiry never let one agent overwrite another',()=>{
+  let now=0;const q=createDisplayQueue({clock:()=>now});
+  q.show('agent-a',message());q.show('agent-b',message());
+  assert.equal(q.snapshot().length,2);assert.throws(()=>q.show('agent-a',message()),/exists/);
+  q.show('agent-a',message('text',{body:'Sample changed'},{replace:true,ttl_s:5}));
+  assert.equal(q.snapshot().find(x=>x.publisher==='agent-a').message.content.body,'Sample changed');
+  assert.equal(q.clear('agent-b','not-owned'),false);
+  now=5001;assert.equal(q.snapshot().length,1);assert.equal(q.snapshot()[0].publisher,'agent-b');
+});
+
+test('duplicate accepted revision cannot renew TTL; stale feed revisions refuse',()=>{
+  let now=0;const q=createDisplayQueue({clock:()=>now});const value=message('text',{body:'Sample'},{ttl_s:5});
+  q.apply({generation:'service-a',seq:1,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
+  now=4000;q.apply({generation:'service-a',seq:1,entries:[{publisher:'agent-a',revision:1,remaining_ms:5000,message:value}]});
+  now=5001;assert.equal(q.snapshot().length,0);
+  assert.throws(()=>q.apply({generation:'service-a',seq:0,entries:[]}),/stale/);
+});
+
+test('owner dismissal always works even if agent asks for nondismissible content',()=>{
+  const q=createDisplayQueue();q.show('agent-a',message('text',{body:'Sample'},{dismissible:false}));
+  q.dismiss('agent-a','sample');assert.deepEqual(q.snapshot(),[]);
+});
+
+test('queue quota and priority remain bounded and preserve explicit owner exit',()=>{
+  const q=createDisplayQueue();for(let i=0;i<8;i++)q.show('agent-a',message('text',{body:'Sample'},{id:'id-'+i}));
+  assert.throws(()=>q.show('agent-a',message()),/limit/);
+  q.show('agent-b',message('notify',{text:'Sample',level:'warning'},{priority:'attention'}));
+  assert.equal(q.snapshot()[0].publisher,'agent-b');q.clearAll();assert.equal(q.snapshot().length,0);
+});
+
+class Node {
+  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.listeners={};this._text='';this.hidden=false;
+    this.style={setProperty(){}};this.classList={toggle(){},add(){},remove(){}};}
+  set innerHTML(_){throw Error('HTML parsing forbidden');}
+  set textContent(value){this._text=String(value);this.children=[];}
+  get textContent(){return this._text+this.children.map(n=>n.textContent??String(n)).join('');}
+  append(...nodes){for(const n of nodes)this.children.push(typeof n==='string'?new Text(n):n);}
+  replaceChildren(...nodes){this.children=[];this.append(...nodes);}
+  setAttribute(k,v){this.attributes[k]=String(v);}
+  getAttribute(k){return this.attributes[k]??null;}
+  addEventListener(k,fn){this.listeners[k]=fn;}
+  remove(){this.removed=true;}
+}
+class Text {constructor(text){this.textContent=text;this.tag='#text';this.children=[];}}
+const document={createElement:tag=>new Node(tag),createTextNode:text=>new Text(text),
+                createElementNS:(_ns,tag)=>new Node(tag)};
+const nodes=root=>[root,...root.children.flatMap(nodes)];
+function surface(options={}){
+  const root=new Node('section');globalThis.document=document;
+  const display=createDisplaySurface({host:root,...options});return {root,display};
+}
+
+test('news list uses the component shell; agent links only create local QR, no anchors',()=>{
+  const {root,display}=surface();display.show('sample-agent',list());
+  assert.match(root.textContent,/Sample headline/);assert.match(root.textContent,/sample-agent/);
+  assert.equal(nodes(root).filter(n=>n.tag==='a').length,0);
+  assert.ok(nodes(root).some(n=>n.tag==='svg'&&n.attributes['aria-label']?.includes('QR')));
+  assert.match(root.textContent,/example.invalid/);
+});
+
+test('HTML, Markdown styles and external image syntax are never interpreted',()=>{
+  const {root,display}=surface();
+  display.show('sample-agent',message('text',{body:'<script>x</script> **bold** [x]{pulse #f00} ![](https://evil/x.png)',format:'markdown'}));
+  assert.match(root.textContent,/<script>x<\/script>/);assert.match(root.textContent,/pulse #f00/);
+  assert.ok(nodes(root).some(n=>n.tag==='strong'));
+  assert.ok(nodes(root).every(n=>!['script','iframe','video','audio','img','a'].includes(n.tag)));
+});
+
+test('assets load only from the fixed local path when admission bridge is available',()=>{
+  const {root,display}=surface({capabilities:{imageAssets:true}});
+  display.show('sample-agent',message('image',{asset_id:'admitted-image',caption:'Sample picture'}));
+  const image=nodes(root).find(n=>n.tag==='img');assert.equal(image.attributes.src,'/api/display/assets/admitted-image');
+  assert.match(root.textContent,/Sample picture/);
+});
+
+test('missing native capabilities do not create DOM playback or claim it played',()=>{
+  const effects=[];const {root,display}=surface({emit:(...args)=>effects.push(args)});
+  for(const [type,content]of [['media',{asset_id:'registered-video'}],['audio',{sound_id:'registered-chime'}]]){
+    display.show('sample-agent',message(type,content,{replace:true}));
+    assert.match(root.textContent,/unavailable/i);assert.ok(nodes(root).every(n=>!['video','audio'].includes(n.tag)));
+  }
+  assert.deepEqual(effects,[]);
+});
+
+test('same-content ticks preserve controls and owner close; expiry restores idle',()=>{
+  let now=0;const {root,display}=surface({clock:()=>now});
+  display.show('sample-agent',message('text',{body:'Sample'},{ttl_s:5}));
+  const before=nodes(root).find(n=>n.tag==='button'&&n.textContent==='Close');
+  now=1000;display.tick();assert.equal(nodes(root).find(n=>n.tag==='button'&&n.textContent==='Close'),before);
+  before.listeners.click();assert.equal(root.hidden,true);
+  display.show('sample-agent',message('text',{body:'Sample'},{ttl_s:5}));now=6001;display.tick();assert.equal(root.hidden,true);
+});
+
+test('lists and tables paginate rather than shrinking type or clipping all rows',()=>{
+  const {root,display}=surface();const value=list();value.content.items=Array.from({length:20},(_,i)=>({title:'Sample headline '+i}));
+  display.show('sample-agent',value);assert.match(root.textContent,/Sample headline 0/);assert.doesNotMatch(root.textContent,/Sample headline 19/);
+  display.next();assert.doesNotMatch(root.textContent,/Sample headline 0\b/);
+  display.show('sample-agent',message('table',{columns:['Name'],rows:Array.from({length:20},(_,i)=>['Sample row '+i])},{replace:true}));
+  assert.match(root.textContent,/Sample row 0/);assert.doesNotMatch(root.textContent,/Sample row 19/);
+});
