@@ -137,3 +137,9 @@ The default host MCP profile now has `show(message,idempotency_key)`,
 service contract; it does not register native playback tools while that capability
 is absent. The image-side endpoint set also supports POST /v1/clear for clearing
 all messages owned by the key. Requests/voice remain a separate later profile.
+
+Release compatibility: this UI now declares platform_api 2 for the fixed local
+display/settings bridge. Existing API-1 images must refuse it. The image owner
+should advertise API 2 only after the control component, Unix permissions and
+proxy are packaged and validated together; changing the supported-number list
+alone is insufficient. No release has been published by this work.

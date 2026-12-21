@@ -27,7 +27,7 @@ REPO = Path(__file__).resolve().parents[1]
 COMPONENT = 'ui'
 # Bump when the UI needs something new from the image (feed paths, server
 # behaviour, unit names, Cog features). The image declares what it supports.
-PLATFORM_API = 1
+PLATFORM_API = 2
 WWW_FILES = ('index.html', 'app.js', 'theme.css', 'widgets.css', 'settings.html',
              'settings.js', 'gestures.js', 'debug.js')
 WWW_DIRS = {'apps': ('.js', '.css'), 'logos': ('.svg',), 'fonts': ('.ttf', '.txt')}
