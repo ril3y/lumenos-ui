@@ -7,7 +7,7 @@
    Three scenes driven by [data-scene] on <html>: day / sunset / night.
    The ambient-light sensor picks the scene; motion wakes the display. */
 :root {
-  --font-ui: 'LumenOS Weather', 'Instrument Sans', system-ui, sans-serif;
+  --font-ui: 'LumenOS Weather', system-ui, sans-serif;
   --font-clock: 'Manrope', var(--font-ui);
   --ink: #fff;
   --muted: #dae6e9;

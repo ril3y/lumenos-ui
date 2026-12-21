@@ -131,7 +131,7 @@
    show pages, which advance on their own. Owner dismissal stays on the button/voice. */
 @font-face { font-family:"Manrope"; font-style:normal; font-weight:200 800; font-display:block;
   src:url("../fonts/manrope-latin.woff2") format("woff2"); } /* bundled first: reproducible metrics */
-.typed-display { font-family:"Manrope",system-ui,sans-serif; color:#f4f2ee; --muted:#a9a6a0; --accent:#c1f3e2;
+.typed-display { font-family:"Manrope",system-ui,sans-serif; color:var(--face-ink,#f4f2ee); --muted:var(--face-soft,#a9a6a0); --accent:var(--face-accent,#c1f3e2);
   font-feature-settings:"tnum" 0; -webkit-font-smoothing:antialiased; }
 .typed-display ::selection { background:#c1f3e2; color:#000; }
 /* No touch: controls exist for keyboard/dev only and never draw on the glass. */
@@ -184,7 +184,7 @@
 .typed-display .display-footer[data-pages="1"] { display:none; }
 .display-dots { display:flex; gap:14px; }
 .display-dots i { width:12px; height:12px; border-radius:50%; background:#5a5852; transition:background .4s ease-out; }
-.display-dots i.on { background:#f4f2ee; }
+.display-dots i.on { background:var(--face-ink,#f4f2ee); }
 
 /* Toast: a single line of news in the toast lane, right-aligned, led by a sea-glass mark. */
 .typed-display[data-placement=toast] { padding:24px 0 0; gap:0; align-items:flex-end; text-align:right; }

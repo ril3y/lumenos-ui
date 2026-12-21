@@ -2,14 +2,27 @@
 import {el} from './components.js';
 import {createDisplayQueue} from './display-state.js';
 import {createDisplayCard} from './display-card.js';
-export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{}}){
+const STAGE={x:60,y:200,w:960,h:1660},MAIN_MIN=240; // Stage lane, canvas px: not owner-movable; the smallest Main beside toasts
+export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},lanes=null,onGeometry=()=>{}}){
   const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'}),toasts=el('div',{class:'display-toast-lane'});
   let scale=1,allowed=true,disposed=false,selected=null,context={};
   host.classList.add('display-surface');host.replaceChildren(lane,toasts);host.hidden=true;
   function geometry(){
     const width=globalThis.innerWidth||1080,height=globalThis.innerHeight||1920;
     const physical=width>=900&&height>=1400,margin=physical?60:24;
-    return {width,height,margin,laneWidth:width-2*margin,top:physical?440:Math.floor(height*.23),budget:physical?1000:Math.floor(height*.52)};
+    if(!lanes)return {width,height,margin,laneWidth:width-2*margin,top:physical?440:Math.floor(height*.23),budget:physical?1000:Math.floor(height*.52)};
+    // Face slot rects (canvas px) through the .screen scale and its horizontal letterbox (idle.css --u).
+    const u=Math.min(width,height*.5625)/1080,ox=(width-1080*u)/2,px=r=>({x:ox+r.x*u,y:r.y*u,w:r.w*u,h:r.h*u});
+    const main=px(lanes.main);
+    return {width,height,u,ox,margin:main.x,laneWidth:main.w,top:main.y,budget:main.h,main,toast:px(lanes.toast),stage:px(STAGE),max:lanes.max};
+  }
+  // Main beside a toast rect it intersects: the larger of the part above (toast top - 24) and below (toast bottom + 24).
+  // When neither side keeps MAIN_MIN canvas px, Main keeps its whole rect and the toasts layer above it (spec 15: system slots may overlap).
+  function mainLane(base,toast,u){
+    if(!(toast.x<base.x+base.w&&base.x<toast.x+toast.w&&toast.y<base.y+base.h&&base.y<toast.y+toast.h))return base;
+    const above=toast.y-24*u-base.y,below=base.y+base.h-(toast.y+toast.h+24*u);
+    if(Math.max(above,below)<MAIN_MIN*u)return base;
+    return above>=below?{...base,h:above}:{...base,y:toast.y+toast.h+24*u,h:below};
   }
   // Window height for text from an estimate of its wrapped lines (Manrope ≈ 0.58 em per character).
   function textHeight(m,g){
@@ -37,31 +50,37 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&rows.length?mode:'ambient');
     host.ownerDocument?.documentElement?.setAttribute('data-display-foreground',String(allowed&&!!foreground));
     if(!rows.length||!allowed){
-      host.hidden=true;
+      host.hidden=true;onGeometry({mode:'ambient',foreground:false,toasts:0,main:null});
       if(!rows.length){for(const v of windows.values())v.view.dispose();windows.clear();lane.replaceChildren();toasts.replaceChildren();}
       return;
     }
     const g=geometry(),notices=rows.filter(r=>r.message.placement==='toast');
     const baseTop=mode==='stage'?(g.height>=1400?200:Math.floor(g.height*.16)):g.top;
     const bottom=mode==='stage'?g.height-g.margin:g.top+g.budget;
-    const zoom=g.laneWidth/960,toastTop=g.top+20*zoom,noticeHeight=notices.length?(g.width>=900&&g.height>=1400?240:Math.min(g.budget*(foreground?0.4:1),Math.max(240*zoom,260*scale))):0;
+    const zoom=g.toast?g.u:g.laneWidth/960,toastTop=g.toast?g.toast.y:g.top+20*zoom;let noticeHeight=notices.length?(g.width>=900&&g.height>=1400?240:Math.min(g.budget*(foreground?0.4:1),Math.max(240*zoom,260*scale))):0;
     // The brief reserves a fixed top-right lane. At larger text sizes fewer
     // notices fit: retire oldest, never shrink type or overflow the lane.
+    if(g.toast)noticeHeight=notices.length?g.toast.h:0;
+    while(g.toast&&notices.length>g.max){const oldest=notices.slice().sort((a,b)=>a.order-b.order)[0];notices.splice(notices.indexOf(oldest),1);drop(oldest);}
     const minimumToast=8+36*scale*1.4;
     while(notices.length>1&&notices.length*minimumToast+(notices.length-1)*8>noticeHeight){
       const oldest=notices.slice().sort((a,b)=>a.order-b.order)[0];notices.splice(notices.indexOf(oldest),1);drop(oldest);
     }
     rows=queue.snapshot();
-    const top=notices.length?toastTop+noticeHeight+24*zoom:baseTop,foregroundHeight=bottom-top;
+    let top=notices.length?toastTop+noticeHeight+24*zoom:baseTop,foregroundHeight=bottom-top;
+    let laneLeft=g.margin,laneWidth=g.laneWidth;
+    if(g.toast){const base=mode==='stage'?g.stage:g.main,shown=notices.length?mainLane(base,g.toast,g.u):base;top=shown.y;foregroundHeight=shown.h;laneLeft=shown.x;laneWidth=shown.w;}
+    const toastLeft=g.toast?g.toast.x:g.margin+410*zoom,toastWidth=g.toast?g.toast.w:550*zoom;
+    onGeometry({mode,foreground:!!foreground,toasts:notices.length,main:g.u?{x:(laneLeft-g.ox)/g.u,y:top/g.u,w:laneWidth/g.u,h:foregroundHeight/g.u}:null});
     for(const [key,v]of windows)if(!rows.some(r=>r.key===key)){v.view.dispose();windows.delete(key);}
-    host.style.setProperty('--lane-left',g.margin+'px');host.style.setProperty('--lane-width',g.laneWidth+'px');
+    host.style.setProperty('--lane-left',laneLeft+'px');host.style.setProperty('--lane-width',laneWidth+'px');
     host.style.setProperty('--lane-top',top+'px');host.style.setProperty('--lane-height',foregroundHeight+'px');
     host.style.setProperty('--toast-top',toastTop+'px');host.style.setProperty('--toast-height',noticeHeight+'px');
-    host.style.setProperty('--toast-left',(g.margin+410*zoom)+'px');host.style.setProperty('--toast-width',(550*zoom)+'px');
+    host.style.setProperty('--toast-left',toastLeft+'px');host.style.setProperty('--toast-width',toastWidth+'px');
     const foregroundNodes=[],toastNodes=[];
     for(const row of rows){
       const placement=row.message.placement,isToast=placement==='toast';
-      const width=isToast?550*zoom:g.laneWidth;
+      const width=isToast?toastWidth:laneWidth;
       const height=isToast?Math.floor((noticeHeight-Math.max(0,notices.length-1)*8)/notices.length):foregroundHeight;
       const fingerprint=JSON.stringify(row.message)+'|'+width+'|'+height+'|'+scale;
       let window=windows.get(row.key);
@@ -89,6 +108,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     queue,
     show(publisher,message){const id=queue.show(publisher,message);selected=id;render();return id;},
     apply(frame,settings={}){queue.apply(frame);if([.85,1,1.25,1.5].includes(settings.textScale))scale=settings.textScale;render();},tick:render,
+    setLanes(value){lanes=value&&{main:{...value.main},toast:{...value.toast},max:value.max};render();},
     setTextScale(value){if(![.85,1,1.25,1.5].includes(value))throw new TypeError('Unsupported text scale');scale=value;for(const v of windows.values())v.view.setTextScale(scale);render();},
     setContext(value){context=value;for(const v of windows.values())v.view.setContext(value);},
     setVisible(value){allowed=value===true;for(const v of windows.values())v.view.setVisible(allowed);render();},

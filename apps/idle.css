@@ -4,15 +4,17 @@
    Geometry is in canvas pixels: --u is one pixel of the 1080×1920 panel, so the real
    Mirror gets exact values and a preview scales proportionally. Only the reading
    tokens (glance/read/meta) follow the owner's text size; the clock and temperature
-   keep their size and position, and nothing enters the face gap. */
+   keep their size and position, and nothing enters the face gap.
+   Under :root[data-face] (apps/face.js) the owner's containers place these widgets instead (apps/face.css);
+   the absolute placement below then only matters before the face script runs. */
 [data-layout="mirror"] .screen {
   --u: calc(min(100vw, 56.25vh) / 1080);
   --s: var(--text-scale, 1);
   --display: calc(150 * var(--u)); --hero: calc(120 * var(--u));
   --glance: calc(48 * var(--u) * var(--s)); --read: calc(36 * var(--u) * var(--s)); --meta: calc(28 * var(--u) * var(--s));
   --m: calc(60 * var(--u));
-  --soft: #a9a6a0;
-  display: block; padding: 0; font-family: 'LumenOS Weather', 'Manrope', system-ui, sans-serif;
+  --soft: var(--face-soft, #a9a6a0);
+  display: block; padding: 0; font-family: var(--face-font, 'LumenOS Weather', 'Manrope', system-ui, sans-serif);
 }
 [data-layout="mirror"] .screen > * { font-family: inherit; }
 
@@ -23,16 +25,17 @@
 }
 [data-layout="mirror"] .now { width: calc(470 * var(--u)); }
 [data-layout="mirror"] .clock {
-  font: 250 var(--display)/.86 'Manrope', system-ui, sans-serif; letter-spacing: -.045em;
+  font: var(--clock-weight, 250) var(--display)/.86 'Manrope', system-ui, sans-serif; letter-spacing: -.045em;
   margin-left: calc(-6 * var(--u)); /* optical: the first numeral's side bearing */
 }
 [data-layout="mirror"] .greeting { font-size: var(--glance); font-weight: 500; letter-spacing: -.01em; margin-top: calc(22 * var(--u)); line-height: 1.15; }
 [data-layout="mirror"] .date { font-size: var(--read); color: var(--soft); margin-top: calc(6 * var(--u)); letter-spacing: 0; line-height: 1.2; }
 [data-layout="mirror"] .brief { font-size: var(--meta); max-width: 100%; margin-top: calc(18 * var(--u)); line-height: 1.3;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-/* At Large and up the greeting and date give way before anything nears the face gap. */
-[data-layout="mirror"][data-text-scale="1.25"] .brief,[data-layout="mirror"][data-text-scale="1.5"] .brief,
-[data-layout="mirror"][data-text-scale="1.5"] .greeting { display: none; }
+/* At Large and up the greeting and date give way before anything nears the face gap. Under a face the
+   catalog dropAtScale does this per container (apps/face.js fit). */
+:root:not([data-face])[data-layout="mirror"]:is([data-text-scale="1.25"],[data-text-scale="1.5"]) .brief,
+:root:not([data-face])[data-layout="mirror"][data-text-scale="1.5"] .greeting { display: none; }
 
 [data-layout="mirror"] .wx-col { width: calc(304 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 [data-layout="mirror"] .weather { padding: 0; color: var(--soft); line-height: 1.15; cursor: default;
@@ -82,14 +85,15 @@
 .band-bottom[data-fit]::before { margin-bottom: calc(-24 * var(--u)); }
 
 /* Footer fit (brief §4: fewer items, then clamp; never smaller type). app.js fitFooter() raises
-   data-fit one step at a time until the band's content fits y 1440–1860. */
-.band-bottom[data-fit] .tide svg { height: calc(48 * var(--u)); margin-bottom: calc(8 * var(--u)); }
-.band-bottom[data-fit] { gap: calc(24 * var(--u)); }
-.band-bottom:is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .fc-day:nth-child(n+5) { display: none; }
-.band-bottom:is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .forecast-strip { grid-template-columns: repeat(4, 1fr); }
-.band-bottom:is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .fc-day:nth-child(n+4) { display: none; }
-.band-bottom:is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .forecast-strip { grid-template-columns: repeat(3, 1fr); }
-.band-bottom:is([data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .fc-icon { display: none; }
-.band-bottom:is([data-fit="5"],[data-fit="6"],[data-fit="7"]) .tide small { display: none; }
-.band-bottom:is([data-fit="6"],[data-fit="7"]) .tide > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-.band-bottom[data-fit="7"] .fc-low { display: none; }
+   data-fit one step at a time until the band's content fits y 1440–1860. Under a face the same
+   ladder runs inside whichever box holds the forecast and/or tides (apps/face.js fit). */
+:is(.band-bottom,.face-box[data-ladder])[data-fit] .tide svg { height: calc(48 * var(--u)); margin-bottom: calc(8 * var(--u)); }
+:is(.band-bottom,.face-box[data-ladder])[data-fit] { gap: calc(24 * var(--u)); }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .fc-day:nth-child(n+5) { display: none; }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .forecast-strip { grid-template-columns: repeat(4, 1fr); }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .fc-day:nth-child(n+4) { display: none; }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .forecast-strip { grid-template-columns: repeat(3, 1fr); }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="4"],[data-fit="5"],[data-fit="6"],[data-fit="7"]) .fc-icon { display: none; }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="5"],[data-fit="6"],[data-fit="7"]) .tide small { display: none; }
+:is(.band-bottom,.face-box[data-ladder]):is([data-fit="6"],[data-fit="7"]) .tide > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+:is(.band-bottom,.face-box[data-ladder])[data-fit="7"] .fc-low { display: none; }

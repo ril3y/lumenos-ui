@@ -269,3 +269,64 @@ test('overflow dismissal during feed application is bound to that arriving frame
   bridge.start();await new Promise(resolve=>setTimeout(resolve,10));bridge.stop();
   assert.deepEqual(writes,[{publisher:'agent',id:'sample',revision:7}]);
 });
+
+/* Face slot lanes (spec 6.4): rects in canvas px replace the physical split. */
+function laned(lanes,options={}){
+  globalThis.document=document;const root=new Node('section'),vars={},geometry=[];root.style={setProperty(k,v){vars[k]=v;}};
+  const display=createDisplaySurface({host:root,lanes,onGeometry:g=>geometry.push(g),...options});return {root,display,vars,geometry};
+}
+const DEFAULT_LANES={main:{x:60,y:440,w:960,h:1000},toast:{x:470,y:460,w:550,h:240},max:3};
+const toast=id=>message('notify',{text:'Sample '+id,level:'info'},{id,placement:'toast'});
+test('default lanes reproduce the regions-v2 numbers on the 1080x1920 panel',()=>{
+  const legacy=laned(null),face=laned(DEFAULT_LANES);
+  for(const s of [legacy,face]){s.display.show('agent',message('text',{body:'Main'},{id:'main'}));s.display.show('agent',toast('t1'));s.display.show('agent',toast('t2'));}
+  for(const key of ['--lane-left','--lane-width','--lane-top','--lane-height','--toast-top','--toast-height','--toast-left','--toast-width'])
+    assert.equal(face.vars[key],legacy.vars[key],key);
+  assert.deepEqual([face.vars['--lane-top'],face.vars['--lane-height'],face.vars['--toast-left'],face.vars['--toast-top']],['724px','716px','470px','460px']);
+  assert.deepEqual(face.geometry.at(-1),{mode:'ambient',foreground:true,toasts:2,main:{x:60,y:724,w:960,h:716}});
+  face.display.clear('agent','t1');face.display.clear('agent','t2');assert.equal(face.vars['--lane-top'],'440px');assert.equal(face.vars['--lane-height'],'1000px');
+  const stage=laned(DEFAULT_LANES),old=laned(null);
+  for(const s of [stage,old]){s.display.show('agent',message('text',{body:'Stage'},{id:'s',placement:'stage'}));s.display.show('agent',toast('t'));}
+  for(const key of ['--lane-left','--lane-width','--lane-top','--lane-height'])assert.equal(stage.vars[key],old.vars[key],'stage '+key);
+});
+test('a moved toast rect: toasts land in it and Main takes the larger side',()=>{
+  const below=laned({main:{x:60,y:440,w:960,h:1000},toast:{x:60,y:1196,w:960,h:240},max:3});
+  below.display.show('agent',message('text',{body:'Main'},{id:'main'}));
+  assert.equal(below.vars['--lane-top'],'440px');assert.equal(below.vars['--lane-height'],'1000px','no toasts: the whole slot');
+  below.display.show('agent',toast('t'));
+  assert.deepEqual(['--toast-left','--toast-top','--toast-width','--toast-height'].map(k=>below.vars[k]),['60px','1196px','960px','240px']);
+  assert.deepEqual([below.vars['--lane-top'],below.vars['--lane-height']],['440px','732px'],'above: 1196-24-440');
+  const apart=laned({main:{x:60,y:440,w:960,h:600},toast:{x:60,y:1400,w:960,h:120},max:3});
+  apart.display.show('agent',message('text',{body:'Main'},{id:'main'}));apart.display.show('agent',toast('t'));
+  assert.deepEqual([apart.vars['--lane-top'],apart.vars['--lane-height']],['440px','600px'],'no intersection: Main unchanged');
+});
+test('toast capacity follows opts.max; one foreground, newest wins',()=>{
+  const one=laned({...DEFAULT_LANES,max:1});
+  for(const id of ['t1','t2','t3'])one.display.show('agent',toast(id));
+  assert.deepEqual(one.display.queue.snapshot().map(r=>r.message.id),['t3']);
+  one.display.show('a',message('text',{body:'A'},{id:'a'}));one.display.show('b',message('text',{body:'B'},{id:'b'}));
+  assert.deepEqual(one.display.queue.snapshot().map(r=>r.message.id).sort(),['b','t3']);
+  const three=laned(DEFAULT_LANES);for(const id of ['t1','t2','t3','t4'])three.display.show('agent',toast(id));
+  assert.deepEqual(three.display.queue.snapshot().map(r=>r.message.id),['t2','t3','t4']);
+});
+test('lanes scale with the .screen letterbox off the panel',()=>{
+  const saved=[globalThis.innerWidth,globalThis.innerHeight];globalThis.innerWidth=1120;globalThis.innerHeight=860;
+  try{
+    const s=laned(DEFAULT_LANES);s.display.show('agent',message('text',{body:'Main'},{id:'main'}));s.display.show('agent',toast('t'));
+    const u=860*.5625/1080,ox=(1120-1080*u)/2;
+    assert.equal(s.vars['--toast-left'],(ox+470*u)+'px');assert.equal(s.vars['--toast-top'],(460*u)+'px');
+    assert.equal(s.vars['--lane-top'],(724*u)+'px');assert.equal(s.vars['--lane-left'],(ox+60*u)+'px');
+    s.display.setLanes({main:{x:100,y:500,w:800,h:900},toast:{x:500,y:1500,w:500,h:200},max:2});
+    assert.equal(s.vars['--lane-left'],(ox+100*u)+'px');assert.equal(s.vars['--toast-top'],(1500*u)+'px');
+  }finally{[globalThis.innerWidth,globalThis.innerHeight]=saved;}
+});
+test('a toast rect that leaves no usable side of Main: Main keeps its whole rect and toasts layer above it',()=>{
+  const full=laned({main:{x:60,y:440,w:960,h:480},toast:{x:60,y:440,w:960,h:480},max:3});
+  full.display.show('agent',message('text',{body:'Main'},{id:'main'}));full.display.show('agent',toast('t'));
+  assert.deepEqual([full.vars['--lane-top'],full.vars['--lane-height']],['440px','480px']);
+  assert.deepEqual(full.geometry.at(-1).main,{x:60,y:440,w:960,h:480});
+  const thin=laned({main:{x:60,y:440,w:960,h:600},toast:{x:60,y:560,w:960,h:400},max:3});   // above 96, below 0: both under 240
+  thin.display.show('agent',message('text',{body:'Main'},{id:'main'}));thin.display.show('agent',toast('t'));
+  assert.deepEqual([thin.vars['--lane-top'],thin.vars['--lane-height']],['440px','600px']);
+  for(const s of [full,thin])assert.ok(parseFloat(s.vars['--lane-height'])>0);
+});

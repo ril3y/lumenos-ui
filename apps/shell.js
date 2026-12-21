@@ -96,9 +96,10 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     updateState(record){
       const sensor=sensorSnapshot(record,now()),state=store.snapshot();lastSensors=sensor;
       const quiet=quietHoursActive(state.settings,new Date(now()));
-      store.set({sensors:{light:sensor.light,presenceAge:sensor.presenceAge,status:sensor.status},awake:quiet?false:sensor.awake,quiet,
+      const presenceStatus=sensor.presenceStatus??null;
+      store.set({sensors:{light:sensor.light,presenceAge:sensor.presenceAge,status:sensor.status,presenceStatus},awake:quiet?false:sensor.awake,quiet,
         scene:sensor.scene??state.scene});
-      store.publish("presence",{awake:quiet?false:sensor.awake,age:sensor.presenceAge,status:sensor.status,quiet});
+      store.publish("presence",{awake:quiet?false:sensor.awake,age:sensor.presenceAge,status:sensor.status,presenceStatus,quiet});
       store.publish("light",{level:sensor.light,status:sensor.light===null?"unavailable":sensor.status});
     },
     updateConditions(record){

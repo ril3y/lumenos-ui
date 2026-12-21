@@ -1,7 +1,7 @@
 /* Small app lifecycle + observable context. No device, network or storage calls.
  * Apps are trusted same-origin modules, not an isolation/security sandbox.
  */
-const TOPICS = new Set(["presence", "light", "gesture", "settings", "navigation", "display"]);
+const TOPICS = new Set(["presence", "light", "gesture", "settings", "navigation", "display", "face.metrics"]);
 const clone = (value) => structuredClone(value);
 const freeze = (value) => {
   if (value && typeof value === "object") {
@@ -105,5 +105,7 @@ export function sensorSnapshot(record, now = Date.now()) {
     light: fresh && Number.isFinite(record.light) && record.light >= 0 && record.light <= 1 ? record.light : null,
     presenceAge: fresh && Number.isFinite(record.presenceAge) && record.presenceAge >= 0 ? record.presenceAge : null,
     status: fresh ? (record.source === "sim" ? "preview" : "fresh-bridge") : "unavailable",
+    // lumenos-dim's heartbeat ("fresh" when live); kept only when the record carries it (face presence, spec 5).
+    ...(fresh && typeof record.presenceStatus === "string" ? {presenceStatus: record.presenceStatus.slice(0, 16)} : {}),
   };
 }
