@@ -37,7 +37,7 @@ const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>
 let savedSettings=null;
 displayBridge=createDisplayBridge({surface:agentDisplay,onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
-    savedSettings=settings;apps.updateSettings({...readSettings(),...savedSettings});
+    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});
   }
 }});
 

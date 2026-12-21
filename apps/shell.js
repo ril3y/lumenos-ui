@@ -61,7 +61,7 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     const ids=registry.list().map(app=>app.id),index=ids.indexOf(active);
     return open(ids[(index+(delta<0?-1:1)+ids.length)%ids.length]).ok;
   }
-  const release=store.onChange((state)=>{if(!state.awake||state.quiet)close();display?.setVisible(state.awake&&!state.quiet);});
+  const release=store.onChange((state)=>{if(!state.awake||state.quiet)close();display?.setTextScale(state.settings.textScale??1);display?.setVisible(state.awake&&!state.quiet);});
   const gestures={
     registerSource(id){
       if(disposed)throw new Error("Shell disposed");
@@ -76,6 +76,7 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     attachDisplay(options){
       if(disposed)throw new Error('Shell disposed');
       display?.dispose();display=createDisplaySurface(options);
+      display.setTextScale(store.snapshot().settings.textScale??1);
       display.setVisible(store.snapshot().awake&&!store.snapshot().quiet);
       store.publish('display',{renderer:1,transport:'not-attached'});
       return display;
@@ -87,6 +88,7 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     },
     updateSettings(settings={}){
       if(!settings||typeof settings!=="object"||Array.isArray(settings))settings={};
+      if(Object.hasOwn(settings,'textScale')&&![.85,1,1.25,1.5].includes(settings.textScale))settings={...settings,textScale:1};
       const state=store.snapshot();const quiet=quietHoursActive(settings,new Date(now()));
       store.set({settings:structuredClone(settings),quiet,awake:quiet?false:(lastSensors?.awake??true)});
       if(JSON.stringify(state.settings)!==JSON.stringify(settings))store.publish("settings",{settings,persistence:"preview/unavailable"});

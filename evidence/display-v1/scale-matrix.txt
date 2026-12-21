@@ -1,0 +1,1 @@
+96 maximum-content scale/view states; 3199 pages checked without overlap/scroll; all four factors PASS

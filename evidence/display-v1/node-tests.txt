@@ -6,267 +6,279 @@ TAP version 13
 # Subtest: one exported schema generates the API artifact; all supported types normalize
 ok 1 - one exported schema generates the API artifact; all supported types normalize
   ---
-  duration_ms: 4.753664
+  duration_ms: 4.602941
   type: 'test'
   ...
 # Subtest: unknown versions, fields, URLs as assets and active content refuse
 ok 2 - unknown versions, fields, URLs as assets and active content refuse
   ---
-  duration_ms: 0.961682
+  duration_ms: 0.965423
   type: 'test'
   ...
 # Subtest: byte, nesting, row, column, image and item bounds are real
 ok 3 - byte, nesting, row, column, image and item bounds are real
   ---
-  duration_ms: 1.228457
+  duration_ms: 1.248976
   type: 'test'
   ...
 # Subtest: links are bounded HTTPS QR data, never a navigation or resource URL
 ok 4 - links are bounded HTTPS QR data, never a navigation or resource URL
   ---
-  duration_ms: 2.362002
+  duration_ms: 2.28723
   type: 'test'
   ...
 # Subtest: publisher namespace, replace and expiry never let one agent overwrite another
 ok 5 - publisher namespace, replace and expiry never let one agent overwrite another
   ---
-  duration_ms: 1.841654
+  duration_ms: 1.262687
   type: 'test'
   ...
 # Subtest: duplicate accepted revision cannot renew TTL; stale feed revisions refuse
 ok 6 - duplicate accepted revision cannot renew TTL; stale feed revisions refuse
   ---
-  duration_ms: 0.663209
+  duration_ms: 0.619079
   type: 'test'
   ...
 # Subtest: expired or owner-dismissed revision cannot reappear on an unrelated feed update
 ok 7 - expired or owner-dismissed revision cannot reappear on an unrelated feed update
   ---
-  duration_ms: 0.78251
+  duration_ms: 0.783581
   type: 'test'
   ...
 # Subtest: retired service generations and invalid partial frames cannot replace live state
 ok 8 - retired service generations and invalid partial frames cannot replace live state
   ---
-  duration_ms: 1.865825
+  duration_ms: 1.845825
   type: 'test'
   ...
 # Subtest: owner dismissal always works even if agent asks for nondismissible content
 ok 9 - owner dismissal always works even if agent asks for nondismissible content
   ---
-  duration_ms: 0.70182
+  duration_ms: 0.634859
   type: 'test'
   ...
 # Subtest: queue quota and priority remain bounded and preserve explicit owner exit
 ok 10 - queue quota and priority remain bounded and preserve explicit owner exit
   ---
-  duration_ms: 1.379399
+  duration_ms: 1.191716
   type: 'test'
   ...
 # Subtest: news list uses the component shell; agent links only create local QR, no anchors
 ok 11 - news list uses the component shell; agent links only create local QR, no anchors
   ---
-  duration_ms: 17.862011
+  duration_ms: 16.911594
   type: 'test'
   ...
 # Subtest: HTML, Markdown styles and external image syntax are never interpreted
 ok 12 - HTML, Markdown styles and external image syntax are never interpreted
   ---
-  duration_ms: 1.153645
+  duration_ms: 1.220426
   type: 'test'
   ...
 # Subtest: assets load only from the fixed local path when admission bridge is available
 ok 13 - assets load only from the fixed local path when admission bridge is available
   ---
-  duration_ms: 0.705249
+  duration_ms: 0.626419
   type: 'test'
   ...
 # Subtest: missing native capabilities do not create DOM playback or claim it played
 ok 14 - missing native capabilities do not create DOM playback or claim it played
   ---
-  duration_ms: 0.886612
+  duration_ms: 0.880022
   type: 'test'
   ...
 # Subtest: native play is explicit and late replies cannot update a replacement message
 ok 15 - native play is explicit and late replies cannot update a replacement message
   ---
-  duration_ms: 0.998484
+  duration_ms: 0.998993
   type: 'test'
   ...
 # Subtest: same-content ticks preserve controls and owner close; expiry restores idle
 ok 16 - same-content ticks preserve controls and owner close; expiry restores idle
   ---
-  duration_ms: 1.007794
+  duration_ms: 0.75296
   type: 'test'
   ...
 # Subtest: lists and tables paginate rather than shrinking type or clipping all rows
 ok 17 - lists and tables paginate rather than shrinking type or clipping all rows
   ---
-  duration_ms: 1.601912
+  duration_ms: 2.138109
   type: 'test'
   ...
 # Subtest: navigation reaches another publisher after the final page
 ok 18 - navigation reaches another publisher after the final page
   ---
-  duration_ms: 1.353928
+  duration_ms: 0.535307
   type: 'test'
   ...
 # Subtest: shell attachment respects sleep, quiet hours and teardown
 ok 19 - shell attachment respects sleep, quiet hours and teardown
   ---
-  duration_ms: 1.845435
+  duration_ms: 1.886165
   type: 'test'
   ...
 # Subtest: approved stage size hints are typed; default size follows the reading load
 ok 20 - approved stage size hints are typed; default size follows the reading load
   ---
-  duration_ms: 0.370175
+  duration_ms: 0.408095
   type: 'test'
   ...
 # Subtest: same-origin bridge publishes data and pins dismissal to the observed revision
 ok 21 - same-origin bridge publishes data and pins dismissal to the observed revision
   ---
-  duration_ms: 14.409095
+  duration_ms: 14.700794
+  type: 'test'
+  ...
+# Subtest: table priorities are typed and preserve original row association
+ok 22 - table priorities are typed and preserve original row association
+  ---
+  duration_ms: 1.791474
+  type: 'test'
+  ...
+# Subtest: only the four approved text scales change pagination and never shrink the token
+ok 23 - only the four approved text scales change pagination and never shrink the token
+  ---
+  duration_ms: 5.212349
   type: 'test'
   ...
 # Subtest: app instances are independent and hooks are cleaned after unmount
-ok 22 - app instances are independent and hooks are cleaned after unmount
+ok 24 - app instances are independent and hooks are cleaned after unmount
   ---
-  duration_ms: 2.699687
+  duration_ms: 2.614825
   type: 'test'
   ...
 # Subtest: registry rejects duplicates, unsupported surfaces and unqualified PiP
-ok 23 - registry rejects duplicates, unsupported surfaces and unqualified PiP
+ok 25 - registry rejects duplicates, unsupported surfaces and unqualified PiP
   ---
-  duration_ms: 0.71343
+  duration_ms: 0.716939
   type: 'test'
   ...
 # Subtest: contexts are snapshots, hooks reject unknown topics and broken listeners are isolated
-ok 24 - contexts are snapshots, hooks reject unknown topics and broken listeners are isolated
+ok 26 - contexts are snapshots, hooks reject unknown topics and broken listeners are isolated
   ---
-  duration_ms: 0.442726
+  duration_ms: 0.420486
   type: 'test'
   ...
 # Subtest: failed app mount unsubscribes and clears its partial DOM
-ok 25 - failed app mount unsubscribes and clears its partial DOM
+ok 27 - failed app mount unsubscribes and clears its partial DOM
   ---
-  duration_ms: 0.348315
+  duration_ms: 0.362795
   type: 'test'
   ...
 # Subtest: stale/future/invalid sensor records cannot strand the display asleep
-ok 26 - stale/future/invalid sensor records cannot strand the display asleep
+ok 28 - stale/future/invalid sensor records cannot strand the display asleep
   ---
-  duration_ms: 1.089945
+  duration_ms: 1.263047
   type: 'test'
   ...
 # Subtest: Weather converts only known producer Fahrenheit data and never invents live conditions
-ok 27 - Weather converts only known producer Fahrenheit data and never invents live conditions
+ok 29 - Weather converts only known producer Fahrenheit data and never invents live conditions
   ---
-  duration_ms: 24.933927
+  duration_ms: 24.17045
   type: 'test'
   ...
 # Subtest: Tide dot sits on the drawn curve: low at the ends, high in the middle
-ok 28 - Tide dot sits on the drawn curve: low at the ends, high in the middle
+ok 30 - Tide dot sits on the drawn curve: low at the ends, high in the middle
   ---
-  duration_ms: 3.68189
+  duration_ms: 3.994533
   type: 'test'
   ...
 # Subtest: Tides requires fresh feed and phase in bounds
-ok 29 - Tides requires fresh feed and phase in bounds
+ok 31 - Tides requires fresh feed and phase in bounds
   ---
-  duration_ms: 0.218323
+  duration_ms: 0.196032
   type: 'test'
   ...
 # Subtest: open-palm swipe emits once, mirrors direction once and requires lowering to rearm
-ok 30 - open-palm swipe emits once, mirrors direction once and requires lowering to rearm
+ok 32 - open-palm swipe emits once, mirrors direction once and requires lowering to rearm
   ---
-  duration_ms: 0.941263
+  duration_ms: 0.941552
   type: 'test'
   ...
 # Subtest: slow, diagonal, malformed and closed-hand samples cannot become swipes
-ok 31 - slow, diagonal, malformed and closed-hand samples cannot become swipes
+ok 33 - slow, diagonal, malformed and closed-hand samples cannot become swipes
   ---
-  duration_ms: 0.70744
+  duration_ms: 0.76808
   type: 'test'
   ...
 # Subtest: gesture ingress refuses old/replayed/unknown events and consumes disabled sequences
-ok 32 - gesture ingress refuses old/replayed/unknown events and consumes disabled sequences
+ok 34 - gesture ingress refuses old/replayed/unknown events and consumes disabled sequences
   ---
-  duration_ms: 0.491096
+  duration_ms: 0.474026
   type: 'test'
   ...
 # Subtest: local hand adapter is inert without explicit source/model opt-in and processes only new frames
-ok 33 - local hand adapter is inert without explicit source/model opt-in and processes only new frames
+ok 35 - local hand adapter is inert without explicit source/model opt-in and processes only new frames
   ---
-  duration_ms: 0.569988
+  duration_ms: 0.604768
   type: 'test'
   ...
 # Subtest: model failure releases gesture registration without affecting other app inputs
-ok 34 - model failure releases gesture registration without affecting other app inputs
+ok 36 - model failure releases gesture registration without affecting other app inputs
   ---
-  duration_ms: 0.210303
+  duration_ms: 0.212503
   type: 'test'
   ...
 # Subtest: adapter restart binds a fresh generation so a prior session swipe cannot replay
-ok 35 - adapter restart binds a fresh generation so a prior session swipe cannot replay
+ok 37 - adapter restart binds a fresh generation so a prior session swipe cannot replay
   ---
-  duration_ms: 0.219543
+  duration_ms: 0.232953
   type: 'test'
   ...
 # Subtest: quiet-hours UI policy agrees with overnight and exclusive-end dim contract
-ok 36 - quiet-hours UI policy agrees with overnight and exclusive-end dim contract
+ok 38 - quiet-hours UI policy agrees with overnight and exclusive-end dim contract
   ---
-  duration_ms: 0.357834
+  duration_ms: 0.408575
   type: 'test'
   ...
 # Subtest: shell hooks publish typed input; missing native bridges remain explicitly unavailable
-ok 37 - shell hooks publish typed input; missing native bridges remain explicitly unavailable
+ok 39 - shell hooks publish typed input; missing native bridges remain explicitly unavailable
   ---
-  duration_ms: 1.583551
+  duration_ms: 1.600071
   type: 'test'
   ...
 # Subtest: Every producer weather description has a symbol the bundled font draws
-ok 38 - Every producer weather description has a symbol the bundled font draws
+ok 40 - Every producer weather description has a symbol the bundled font draws
   ---
-  duration_ms: 0.534457
+  duration_ms: 0.568687
   type: 'test'
   ...
 # Subtest: Forecast shows five clean days from today in the chosen units
-ok 39 - Forecast shows five clean days from today in the chosen units
+ok 41 - Forecast shows five clean days from today in the chosen units
   ---
-  duration_ms: 1.651513
+  duration_ms: 1.707822
   type: 'test'
   ...
 # Subtest: Markdown parses headings, lists, tables, code and inline styles without touching HTML
-ok 40 - Markdown parses headings, lists, tables, code and inline styles without touching HTML
+ok 42 - Markdown parses headings, lists, tables, code and inline styles without touching HTML
   ---
-  duration_ms: 3.375296
+  duration_ms: 3.442795
   type: 'test'
   ...
 # Subtest: Only fresh, unexpired, well-formed cards are shown
-ok 41 - Only fresh, unexpired, well-formed cards are shown
+ok 43 - Only fresh, unexpired, well-formed cards are shown
   ---
-  duration_ms: 0.70907
+  duration_ms: 0.7631
   type: 'test'
   ...
 # Subtest: Pictures come only from the card's own folder, by number
-ok 42 - Pictures come only from the card's own folder, by number
+ok 44 - Pictures come only from the card's own folder, by number
   ---
-  duration_ms: 0.508286
+  duration_ms: 0.548708
   type: 'test'
   ...
 # Subtest: Styled spans take one effect and two hex colours, nothing else
-ok 43 - Styled spans take one effect and two hex colours, nothing else
+ok 45 - Styled spans take one effect and two hex colours, nothing else
   ---
-  duration_ms: 0.517227
+  duration_ms: 0.476076
   type: 'test'
   ...
-1..43
-# tests 43
+1..45
+# tests 45
 # suites 0
-# pass 43
+# pass 45
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 153.931378
+# duration_ms 152.51467

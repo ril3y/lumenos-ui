@@ -1,11 +1,11 @@
-..../fast-pool/projects/lumenos-ui-code-lulu-display/release/test_release.py:80: ResourceWarning: unclosed file <_io.BufferedReader name='/tmp/tmpr71t8exp/ui-stable.json'>
+..../fast-pool/projects/lumenos-ui-code-lulu-display/release/test_release.py:80: ResourceWarning: unclosed file <_io.BufferedReader name='/tmp/tmp1e6bciyc/ui-stable.json'>
   ok = subprocess.run(['ssh-keygen', '-Y', 'verify', '-f', str(signers), '-I',
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/fast-pool/projects/lumenos-ui-code-lulu-display/release/test_release.py:85: ResourceWarning: unclosed file <_io.BufferedReader name='/tmp/tmpr71t8exp/ui-stable.json'>
+/fast-pool/projects/lumenos-ui-code-lulu-display/release/test_release.py:85: ResourceWarning: unclosed file <_io.BufferedReader name='/tmp/tmp1e6bciyc/ui-stable.json'>
   bad = subprocess.run(['ssh-keygen', '-Y', 'verify', '-f', str(signers), '-I',
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ..
 ----------------------------------------------------------------------
-Ran 6 tests in 0.142s
+Ran 6 tests in 0.143s
 
 OK

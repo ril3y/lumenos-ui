@@ -143,3 +143,37 @@ display/settings bridge. Existing API-1 images must refuse it. The image owner
 should advertise API 2 only after the control component, Unix permissions and
 proxy are packaged and validated together; changing the supported-number list
 alone is insufficient. No release has been published by this work.
+
+## Owner reading scale and column priority
+
+`textScale` is an owner setting, never a field controlled by an agent card.
+Choices: Compact 0.85, Default 1.0, Large 1.25, Extra large 1.5. The owner LAN page
+persists it; the kiosk bridge applies it. Preview Settings also offers the same
+choices. All six renderer tokens and the metadata floor are multiplied by that
+factor. Type never shrinks to make a card fit. The Stage rectangle is unchanged
+at every factor; Stage takeover intentionally covers the reflection as in the
+brief. This is a renderer/token change, not a rewrite of legacy idle widgets:
+those must adopt these shared tokens while keeping their reserved face columns.
+
+Lists and tables reduce rows first; headers, summaries, captions and cells then
+clamp with an ellipsis. Remaining items/columns/text continue on pages. Full
+clamped strings remain in the DOM and title attributes for accessible reading.
+Text and notices use a conservative scale-aware line budget; explicit line breaks
+also count. Only owner controls, not hidden overflow, navigate the pages. The
+image error's `hidden` state is now protected against author display rules.
+
+Table columns may be `{label, priority}` with priority an integer 0–5, lower first;
+ties preserve input order. Original row associations stay attached to the original
+column indices. Lower-priority columns go on later pages as space tightens.
+Legacy string columns normalize to `{label: string, priority: 2}`. Example:
+
+```json
+{"schema":1,"id":"comparison","type":"table","content":{"columns":[{"label":"Name","priority":0},{"label":"Details","priority":5}],"rows":[["Example","A longer explanation"]]}}
+```
+
+Run `python3 tests/display-scale-browser.py`. It checks maximum admitted lengths
+for eight types at four factors and three viewport/DPR combinations: 96 states
+and 3,199 pages. Admitted images are local synthetic valid PNG fixtures and must
+decode; no remote resource is fetched. Assertions include six exact token values,
+fixed physical Stage margins, visible controls, no band overlap or scroll, and no
+spurious image-error placeholder. Screenshots: `evidence/display-v1/scale-*.png`.

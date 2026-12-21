@@ -10,6 +10,7 @@ const array = (items,maxItems,minItems=0) => ({type:'array',items,maxItems,minIt
 const id = string(64,{minLength:1,pattern:'^[A-Za-z0-9_-]+$'});
 const image = object({asset_id:id,caption:string(240,{default:''})},['asset_id']);
 const fit = {enum:['contain','cover'],default:'contain'};
+const column={oneOf:[string(80,{minLength:1}),object({label:string(80,{minLength:1}),priority:{type:'integer',minimum:0,maximum:5}},['label','priority'])]};
 const CONTENT = {
   text:object({body:string(8192,{minLength:1,'x-multiline':true}),format:{enum:['plain','markdown'],default:'plain'}},['body']),
   list:object({items:array(object({title:string(160,{minLength:1}),subtitle:string(512,{default:''}),
@@ -17,7 +18,7 @@ const CONTENT = {
     link:string(1024,{pattern:'^https://','x-qr-https':true})},['title']),20)},['items']),
   image:object({...image.properties,fit},['asset_id']),
   gallery:object({images:array(image,8,1),fit},['images']),
-  table:object({columns:array(string(80,{minLength:1}),6,1),rows:array(array(string(256),6,1),20)},['columns','rows']),
+  table:object({columns:array(column,6,1),rows:array(array(string(256),6,1),20)},['columns','rows']),
   media:object({asset_id:id,loop:{const:false,default:false}},['asset_id']),
   audio:{oneOf:[object({sound_id:id},['sound_id']),object({asset_id:id},['asset_id'])]},
   notify:object({text:string(512,{minLength:1}),level:{enum:['info','warning'],default:'info'}},['text']),
@@ -83,6 +84,7 @@ export function normalizeDisplay(raw) {
   const value=validate(COMMON,raw,'display');
   value.content=validate(CONTENT[value.type],raw.content,'display.content');
   if(!value.size)value.size=(value.type==='text'&&Array.from(value.content.body).length>600||value.type==='list'&&value.content.items.length>5)?'read':'glance';
+  if(value.type==='table')value.content.columns=value.content.columns.map(c=>typeof c==='string'?{label:c,priority:2}:c);
   if(value.type==='table')fail(value.content.rows.every(row=>row.length===value.content.columns.length),'table row width');
   if(value.type==='text')fail(value.content.body.split('\n').length<=128,'text line limit');
   fail(new TextEncoder().encode(JSON.stringify(value)).length<=32768,'display byte limit');

@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local display contract preview</title><link rel="stylesheet" href="../../apps/display.css"><style>body{margin:0;background:#080b10}</style><main id="display"></main><script type="module">
 import {createDisplaySurface} from '../../apps/display.js';
-const kind=new URLSearchParams(location.search).get('type')||'list';
+const query=new URLSearchParams(location.search),kind=query.get('type')||'list',scale=Number(query.get('scale')||1),maximum=query.has('maximum');
 const samples={
 list:{items:Array.from({length:5},(_,i)=>({title:'Sample headline '+(i+1)+': a clear summary',subtitle:'Sample content for layout checks. These are not live news reports.',source:'Sample publisher',link:'https://example.invalid/news/'+i}))},
 text:{body:'Sample message. **Strong words** and `plain code` stay readable.\n\nThe agent supplies content; the Mirror owns its appearance.',format:'markdown'},
@@ -10,7 +10,16 @@ image:{asset_id:'sample-image',caption:'Sample image — asset bridge unavailabl
 gallery:{images:[{asset_id:'sample-image',caption:'Sample gallery'}]},
 media:{asset_id:'sample-video',loop:false},audio:{sound_id:'sample-chime'}
 };
-const view=createDisplaySurface({host:document.querySelector('#display')});
-view.show('sample-agent',{schema:1,id:'sample',type:kind,title:'Sample '+kind,source:'Local preview · no network',ttl_s:120,content:samples[kind]});
+if(maximum){
+  samples.text={body:'W'.repeat(8192),format:'plain'};
+  samples.list={items:Array.from({length:20},(_,i)=>({title:'W'.repeat(160),subtitle:'W'.repeat(512),source:'W'.repeat(80),time:'W'.repeat(48),thumb_asset_id:'W'.repeat(64),link:'https://example.org/'+i}))};
+  samples.table={columns:Array.from({length:6},(_,i)=>({label:'W'.repeat(80),priority:5-i})),rows:Array.from({length:20},()=>Array(6).fill('W'.repeat(256)))};
+  samples.notify={text:'W'.repeat(512),level:'warning'};
+  samples.image={asset_id:'W'.repeat(64),caption:'W'.repeat(240)};
+  samples.gallery={images:Array.from({length:8},()=>({asset_id:'W'.repeat(64),caption:'W'.repeat(240)}))};
+}
+const view=createDisplaySurface({host:document.querySelector('#display'),capabilities:{imageAssets:maximum}});
+view.setTextScale(scale);
+view.show(maximum?'W'.repeat(64):'sample-agent',{schema:1,id:'sample',type:kind,title:maximum?'W'.repeat(120):'Sample '+kind,source:maximum?'W'.repeat(80):'Local preview · no network',ttl_s:120,content:samples[kind]});
 window.displayView=view;window.previewReady=true;
 </script></html>
