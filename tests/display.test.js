@@ -234,3 +234,32 @@ test('only the four approved text scales change pagination and never shrink the 
   for(const scale of [.85,1,1.25,1.5]){display.setTextScale(scale);assert.equal(root.attributes['data-text-scale'],String(scale));}
   assert.throws(()=>display.setTextScale(.5),TypeError);
 });
+
+test('placement defaults preserve ambient content and reject arbitrary layout data',()=>{
+  for(const type of ['text','list','table','image','gallery','audio']){
+    const content={text:{body:'Sample'},list:{items:[]},table:{columns:['A'],rows:[]},image:{asset_id:'a'},gallery:{images:[{asset_id:'a'}]},audio:{sound_id:'a'}}[type];
+    assert.equal(normalizeDisplay(message(type,content)).placement,'card');
+  }
+  assert.equal(normalizeDisplay(message('notify',{text:'Sample'})).placement,'toast');
+  assert.equal(normalizeDisplay(message('media',{asset_id:'a'})).placement,'stage');
+  for(const placement of ['toast','card','half','stage'])assert.equal(normalizeDisplay(message('text',{body:'Sample'},{placement})).placement,placement);
+  for(const placement of ['fullscreen',{x:0},true])assert.throws(()=>normalizeDisplay(message('text',{body:'x'},{placement})),DisplayError);
+});
+
+test('several default cards stack, and the oldest is evicted when the budget fills',()=>{
+  const dropped=[];const {root,display}=surface({onDismiss:(publisher,id)=>dropped.push([publisher,id])});
+  display.show('agent',message('text',{body:'First'},{id:'first'}));
+  display.show('agent',message('text',{body:'Second'},{id:'second'}));
+  assert.match(root.textContent,/First/);assert.match(root.textContent,/Second/);
+  assert.equal(root.attributes['data-mode'],'ambient');
+  for(let i=0;i<6;i++)display.show('agent',message('text',{body:'Later '+i},{id:'later-'+i}));
+  assert.ok(dropped.some(([,id])=>id==='first'));assert.doesNotMatch(root.textContent,/First/);
+  assert.ok(display.queue.snapshot().length>=2);
+});
+
+test('stage takeover is explicit and closing it reveals the ambient cards again',()=>{
+  const {root,display}=surface();display.show('agent',message('text',{body:'Ambient'},{id:'ambient'}));
+  display.show('agent',message('text',{body:'Explicit stage'},{id:'stage',placement:'stage'}));
+  assert.equal(root.attributes['data-mode'],'stage');
+  display.clear('agent','stage');assert.equal(root.attributes['data-mode'],'ambient');assert.match(root.textContent,/Ambient/);
+});
