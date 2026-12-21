@@ -202,3 +202,10 @@ test('shell attachment respects sleep, quiet hours and teardown',()=>{
   shell.dispose();assert.equal(host.hidden,true);assert.equal(host.children.length,0);
   assert.throws(()=>shell.attachDisplay({host}),/disposed/);
 });
+
+test('approved stage size hints are typed; default size follows the reading load',()=>{
+  assert.equal(normalizeDisplay(message()).size,'glance');
+  assert.equal(normalizeDisplay(message('text',{body:'x'.repeat(700)})).size,'read');
+  assert.equal(normalizeDisplay(message('text',{body:'short'},{size:'read'})).size,'read');
+  assert.throws(()=>normalizeDisplay(message('text',{body:'short'},{size:'giant'})),DisplayError);
+});
