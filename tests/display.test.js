@@ -221,3 +221,16 @@ test('same-origin bridge publishes data and pins dismissal to the observed revis
   assert.equal(requests[1][0],'/api/display/dismiss');assert.deepEqual(JSON.parse(requests[1][1].body),{publisher:'agent',id:'sample',revision:3});
   assert.equal(requests[0][1].credentials,'omit');
 });
+
+test('table priorities are typed and preserve original row association',()=>{
+  const raw=message('table',{columns:[{label:'Detail',priority:5},{label:'Important',priority:0},'Legacy'],rows:[['detail','important','legacy']]});
+  const value=normalizeDisplay(raw);assert.deepEqual(value.content.columns,[{label:'Detail',priority:5},{label:'Important',priority:0},{label:'Legacy',priority:2}]);
+  for(const priority of [-1,6,true,'high'])assert.throws(()=>normalizeDisplay(message('table',{columns:[{label:'x',priority}],rows:[]})),DisplayError);
+  const {root,display}=surface();display.show('agent',raw);assert.ok(root.textContent.indexOf('Important')<root.textContent.indexOf('Detail'));
+});
+
+test('only the four approved text scales change pagination and never shrink the token',()=>{
+  const {root,display}=surface();display.show('agent',message('text',{body:'long '.repeat(1000)}));
+  for(const scale of [.85,1,1.25,1.5]){display.setTextScale(scale);assert.equal(root.attributes['data-text-scale'],String(scale));}
+  assert.throws(()=>display.setTextScale(.5),TypeError);
+});
