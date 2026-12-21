@@ -19,7 +19,14 @@ export function createDisplayQueue({clock=()=>performance.now()}={}) {
     need(old||[...entries.values()].filter(v=>v.publisher===publisher).length<8,'publisher limit');
     const ttl=remaining_ms===null?message.ttl_s*1000:remaining_ms;
     need(Number.isFinite(ttl)&&ttl>0&&ttl<=message.ttl_s*1000,'remaining TTL invalid');
-    entries.set(k,{key:k,publisher,message,revision,expires:clock()+ttl,order:old?.order??++order});
+    entries.delete(k);
+    if(message.placement!=='toast'){
+      for(const [id,row]of entries)if(row.message.placement!=='toast')entries.delete(id);
+    }else{
+      const toasts=[...entries.values()].filter(r=>r.message.placement==='toast').sort((a,b)=>a.order-b.order);
+      while(toasts.length>=3)entries.delete(toasts.shift().key);
+    }
+    entries.set(k,{key:k,publisher,message,revision,expires:clock()+ttl,order:++order});
     return k;
   };
   const dismiss=(publisher,id)=>{
@@ -45,10 +52,11 @@ export function createDisplayQueue({clock=()=>performance.now()}={}) {
           const old=generation===frame.generation?previous.get(k):null;
           const prior=metadata.get(k);
           need(!prior||row.revision>=prior.revision,'stale message revision');
+          if(prior&&row.revision===prior.revision&&(prior.dismissed||prior.expires<=clock()))continue;
           entries=next;
           put(row.publisher,message,{revision:row.revision,remaining_ms:row.remaining_ms,fromFeed:true});
           if(prior&&row.revision===prior.revision){
-            if(old)need(JSON.stringify(old.message)===JSON.stringify(message),'same revision changed content');
+            if(old)need(JSON.stringify(old.message)===JSON.stringify(next.get(k).message),'same revision changed content');
             next.get(k).expires=Math.min(next.get(k).expires,prior.expires);
             if(old)next.get(k).order=old.order;
             if(prior.dismissed||next.get(k).expires<=clock()){next.delete(k);continue;}

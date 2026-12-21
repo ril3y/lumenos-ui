@@ -213,3 +213,29 @@
 /* Pictures need the height: their card title stays on one line. */
 .typed-display[data-type=image]:not([data-placement=stage]) .display-head h2,.typed-display[data-type=gallery]:not([data-placement=stage]) .display-head h2 { -webkit-line-clamp:1; }
 .typed-display[data-compact=true]:not([data-placement=stage]) .display-source { display:none; }
+
+/* Regions-v2: one foreground and a separately reserved, bounded toast lane. */
+.display-surface[data-layout=regions-v2] .display-placement-lane {inset:auto;left:var(--lane-left);top:var(--lane-top);width:var(--lane-width);height:var(--lane-height);}
+.display-surface[data-layout=regions-v2] .display-toast-lane {position:absolute;left:var(--lane-left);top:var(--toast-top);width:var(--lane-width);height:var(--toast-height);display:flex;flex-direction:column;gap:12px;align-items:flex-end;}
+.display-surface[data-layout=regions-v2] .typed-display {position:relative;inset:auto;width:var(--window-width);height:var(--window-height);overflow:hidden;}
+.display-surface[data-layout=regions-v2] .display-context {display:none;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=stage] {padding:22px 0 4px;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=stage] .display-lifetime {top:0;left:0;width:100%;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--toast-lines,1);overflow:hidden;}
+[data-display-mode=stage][data-layout=mirror] .band-bottom {visibility:hidden;}
+[data-display-mode=stage][data-layout=mirror] .screen>header {z-index:101;top:30px;height:140px;align-items:center;}
+[data-display-mode=stage][data-layout=mirror] .clock {font-size:calc(64px * var(--text-scale,1));}
+[data-display-mode=stage][data-layout=mirror] .greeting,[data-display-mode=stage][data-layout=mirror] .date,[data-display-mode=stage][data-layout=mirror] .brief,[data-display-mode=stage][data-layout=mirror] .wx-range {display:none;}
+[data-display-mode=stage][data-layout=mirror] .weather>span:not(.temp) {display:none;}
+[data-display-mode=stage][data-layout=mirror] .weather .temp {font-size:calc(48px * var(--text-scale,1));margin:0;}
+
+.display-surface[data-layout=regions-v2] .typed-display[data-compact=true] {--cell-lines:1;}
+.display-surface[data-layout=regions-v2] .display-body {width:100%;min-width:0;}
+/* Keep the accent out of the text line: otherwise a long unbroken token can
+   wrap after the inline dot and a one-line clamp displays only the dot. */
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {position:relative;padding-left:30px;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice::before {position:absolute;left:0;top:.35em;margin:0;}
+
+[data-display-foreground=true] #cards,[data-display-foreground=true] #logo {visibility:hidden;}
+
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {line-height:1.4;}

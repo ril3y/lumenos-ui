@@ -48,8 +48,8 @@ try:
                         assert all(abs(values[key]-expected*scale)<.001 for key,expected in dict(display=150,hero=120,title=64,glance=48,read=36,meta=28).items()),values
                         assert page.locator('.display-head h2').evaluate('(x)=>Number.parseFloat(getComputedStyle(x).fontSize)')==64*scale
                         assert abs(page.locator('.display-source').evaluate('(x)=>Number.parseFloat(getComputedStyle(x).fontSize)')-28*scale)<.01
-                        assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingTop')=='200px'
-                        assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingLeft')=='60px'
+                        assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingTop')=='22px'
+                        assert page.locator('.typed-display').evaluate('(x)=>getComputedStyle(x).paddingLeft')=='0px'
                     # Owner controls are not drawn on the glass but must really take keyboard focus.
                     assert page.get_by_role('button',name='Close',exact=True,include_hidden=True).evaluate('(b)=>{b.focus();return document.activeElement===b}')
                     # No touch: multi-page content shows page dots; Previous/Next stay keyboard-reachable.

@@ -26,7 +26,7 @@ try:
         expect(page.locator('#agentDisplay')).to_be_visible();expect(page.locator('#agentDisplay h2')).to_have_text('Sample headlines')
         assert page.locator('#agentDisplay').get_attribute('data-size')=='glance'
         assert page.locator('#agentDisplay h2').evaluate('(x)=>getComputedStyle(x).fontSize')=='64px'
-        assert page.locator('#agentDisplay .typed-display').evaluate('(x)=>getComputedStyle(x).paddingTop')=='200px'
+        assert page.locator('#agentDisplay .typed-display').evaluate('(x)=>getComputedStyle(x).paddingTop')=='22px'
         page.screenshot(path=str(ROOT/'evidence/display-v1/full-kiosk-stage.png'))
         page.locator('#agentDisplay').get_by_role('button',name='Close',exact=True).click()
         expect(page.locator('#agentDisplay')).to_be_hidden()

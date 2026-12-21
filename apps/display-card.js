@@ -136,7 +136,7 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     // Estimates choose rows per page; the real layout has the last word. Once the window is in
     // the document, a list or table page that overflows shows one row fewer (never smaller type).
     const perPage=entry.message.type==='list'?pages[page].length:entry.message.type==='table'?pages[page].rows.length:entry.message.type==='text'?textLines:0;
-    if(perPage>1&&host.isConnected&&host.clientHeight>0&&host.scrollHeight>host.clientHeight+1){fitCap=perPage-1;identity='';page=0;return render();}
+    if(perPage>1&&host.isConnected&&host.clientHeight>0&&(host.scrollHeight>host.clientHeight+1||body.scrollHeight>body.clientHeight+1)){fitCap=perPage-1;identity='';page=0;return render();}
     counter.textContent=(page+1)+' / '+pages.length;counter.setAttribute('aria-label','Page '+(page+1)+' of '+pages.length);
     // At most seven dots: a sliding window keeps the active one inside the card.
     if(dotsKey!==page+'/'+pages.length){const shown=Math.min(7,pages.length),start=Math.max(0,Math.min(page-3,pages.length-shown));

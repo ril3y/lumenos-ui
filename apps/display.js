@@ -3,9 +3,9 @@ import {el} from './components.js';
 import {createDisplayQueue} from './display-state.js';
 import {createDisplayCard} from './display-card.js';
 export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{}}){
-  const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'});
+  const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'}),toasts=el('div',{class:'display-toast-lane'});
   let scale=1,allowed=true,disposed=false,selected=null,context={};
-  host.classList.add('display-surface');host.replaceChildren(lane);host.hidden=true;
+  host.classList.add('display-surface');host.replaceChildren(lane,toasts);host.hidden=true;
   function geometry(){
     const width=globalThis.innerWidth||1080,height=globalThis.innerHeight||1920;
     const physical=width>=900&&height>=1400,margin=physical?60:24;
@@ -31,26 +31,30 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
   function reconcile(nodes){const old=Array.from(lane.children);if(old.length!==nodes.length||old.some((x,i)=>x!==nodes[i]))lane.replaceChildren(...nodes);}
   function render(){
     if(disposed)return;
-    let rows=queue.snapshot();if(!rows.length||!allowed){host.hidden=true;if(!rows.length){for(const v of windows.values())v.view.dispose();windows.clear();reconcile([]);}return;}
-    const g=geometry(),chronological=rows.slice().sort((a,b)=>a.order-b.order);
-    const stage=chronological.filter(r=>r.message.placement==='stage'),half=chronological.filter(r=>r.message.placement==='half');
-    let chosen,mode;
-    if(stage.length){mode='stage';chosen=stage.slice(-1);for(const row of stage.slice(0,-1))drop(row);}
-    else if(half.length){mode='half';chosen=half.slice(-1);for(const row of half.slice(0,-1))drop(row);}
-    else{
-      mode='ambient';chosen=chronological;
+    const rows=queue.snapshot(),foreground=rows.find(r=>r.message.placement!=='toast');
+    const mode=foreground?.message.placement==='stage'?'stage':'ambient';
+    host.setAttribute('data-mode',mode);host.setAttribute('data-layout','regions-v2');host.setAttribute('data-text-scale',String(scale));
+    host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&rows.length?mode:'ambient');
+    host.ownerDocument?.documentElement?.setAttribute('data-display-foreground',String(allowed&&!!foreground));
+    if(!rows.length||!allowed){
+      host.hidden=true;
+      if(!rows.length){for(const v of windows.values())v.view.dispose();windows.clear();lane.replaceChildren();toasts.replaceChildren();}
+      return;
     }
-    host.setAttribute('data-mode',mode);host.setAttribute('data-text-scale',String(scale));
-    const visible=new Set(chosen.map(r=>r.key));
-    for(const [key,v]of windows)if(!visible.has(key)){v.view.dispose();windows.delete(key);}
+    const g=geometry(),notices=rows.filter(r=>r.message.placement==='toast');
+    const top=mode==='stage'?(g.height>=1400?200:Math.floor(g.height*.16)):g.top;
+    const budget=mode==='stage'?g.height-top-g.margin:g.budget;
+    const noticeHeight=notices.length?Math.min(foreground?Math.floor(budget*.46):budget,notices.reduce((sum,row)=>sum+(row.message.type==='notify'?Math.ceil(110+70*scale):measure(row,g)),0)+Math.max(0,notices.length-1)*12):0;
+    const gap=notices.length&&foreground?24:0,foregroundHeight=budget-noticeHeight-gap;
+    for(const [key,v]of windows)if(!rows.some(r=>r.key===key)){v.view.dispose();windows.delete(key);}
     host.style.setProperty('--lane-left',g.margin+'px');host.style.setProperty('--lane-width',g.laneWidth+'px');
-    host.style.setProperty('--lane-top',(mode==='half'?Math.floor(g.height/2):g.top)+'px');
-    host.style.setProperty('--lane-height',(mode==='half'?g.height-Math.floor(g.height/2)-g.margin:g.budget)+'px');
-    const elements=[];
-    for(const row of chosen){
-      const placement=row.message.placement;
-      const width=mode==='stage'?g.width:placement==='toast'?Math.min(550,g.laneWidth):g.laneWidth;
-      const height=mode==='stage'?g.height:mode==='half'?g.height-Math.floor(g.height/2)-g.margin:measure(row,g);
+    host.style.setProperty('--lane-top',top+'px');host.style.setProperty('--lane-height',foregroundHeight+'px');
+    host.style.setProperty('--toast-top',(top+budget-noticeHeight)+'px');host.style.setProperty('--toast-height',noticeHeight+'px');
+    const foregroundNodes=[],toastNodes=[];
+    for(const row of rows){
+      const placement=row.message.placement,isToast=placement==='toast';
+      const width=isToast?Math.min(740,g.laneWidth):g.laneWidth;
+      const height=isToast?Math.floor((noticeHeight-Math.max(0,notices.length-1)*12)/notices.length):foregroundHeight;
       const fingerprint=JSON.stringify(row.message)+'|'+width+'|'+height+'|'+scale;
       let window=windows.get(row.key);
       if(window&&window.fingerprint!==fingerprint){window.view.dispose();windows.delete(row.key);window=null;}
@@ -58,26 +62,20 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
         const node=el('section',{class:'display-window','data-window-placement':placement,tabindex:'0'});
         node.addEventListener('pointerdown',()=>{selected=row.key;});node.addEventListener('focusin',()=>{selected=row.key;});
         node.style.setProperty('--window-height',height+'px');node.style.setProperty('--window-width',width+'px');
+        node.style.setProperty('--toast-lines',String(Math.max(1,Math.min(4,Math.floor((height-24)/(36*scale*1.4))))));
         const view=createDisplayCard({host:node,clock,capabilities,emit,bounds:{width,height},onLayout:()=>render(),
-          remainingFor:(publisher,id)=>queue.snapshot().find(x=>x.publisher===publisher&&x.message.id===id)?.remaining_ms??null,onDismiss:(publisher,id)=>{
-          queue.dismiss(publisher,id);onDismiss(publisher,id);render();
-        }});
+          remainingFor:(publisher,id)=>queue.snapshot().find(r=>r.publisher===publisher&&r.message.id===id)?.remaining_ms,
+          onDismiss:(publisher,id)=>{queue.dismiss(publisher,id);onDismiss(publisher,id);render();}});
         view.setTextScale(scale);view.setContext(context);view.show(row.publisher,row.message);
         window={node,view,fingerprint,maximum:height};windows.set(row.key,window);
       }else window.view.tick();
-      elements.push(window.node);
+      if(!isToast&&mode==='ambient')window.node.style.setProperty('--window-height',window.view.fitHeight(window.maximum)+'px');
+      (isToast?toastNodes:foregroundNodes).push(window.node);
     }
-    reconcile(elements);host.hidden=false;
-    if(mode==='ambient'){
-      while(chosen.filter(row=>row.message.placement==='toast').length>3){const index=chosen.findIndex(row=>row.message.placement==='toast'),row=chosen.splice(index,1)[0];drop(row);windows.get(row.key).view.dispose();windows.delete(row.key);}
-      let total=0;
-      for(const row of chosen){const item=windows.get(row.key);item.height=item.view.fitHeight(item.maximum);item.node.style.setProperty('--window-height',item.height+'px');total+=item.height;}
-      total+=Math.max(0,chosen.length-1)*16;
-      while(chosen.length>1&&total>g.budget){const row=chosen.shift(),item=windows.get(row.key);drop(row);total-=item.height+16;item.view.dispose();windows.delete(row.key);}
-      reconcile(chosen.map(row=>windows.get(row.key).node));
-    }
-    selected=windows.has(selected)?selected:chosen.at(-1)?.key;
-    host.setAttribute('data-size',chosen.at(-1)?.message.size||'read');host.hidden=false;
+    reconcile(foregroundNodes);
+    const old=Array.from(toasts.children);if(old.length!==toastNodes.length||old.some((x,i)=>x!==toastNodes[i]))toasts.replaceChildren(...toastNodes);
+    selected=windows.has(selected)?selected:foreground?.key||notices.at(-1)?.key;
+    host.setAttribute('data-size',foreground?.message.size||'read');host.hidden=false;
   }
   return {
     queue,
@@ -95,6 +93,6 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     },
     clear(publisher,id){queue.clear(publisher,id);render();},
     close(){for(const row of queue.snapshot())drop(row);render();},
-    dispose(){disposed=true;for(const v of windows.values())v.view.dispose();windows.clear();queue.clearAll();host.replaceChildren();host.hidden=true;},
+    dispose(){host.ownerDocument?.documentElement?.setAttribute('data-display-mode','ambient');host.ownerDocument?.documentElement?.setAttribute('data-display-foreground','false');disposed=true;for(const v of windows.values())v.view.dispose();windows.clear();queue.clearAll();host.replaceChildren();host.hidden=true;},
   };
 }

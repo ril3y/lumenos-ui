@@ -52,14 +52,14 @@ test('links are bounded HTTPS QR data, never a navigation or resource URL',()=>{
   }
 });
 
-test('publisher namespace, replace and expiry never let one agent overwrite another',()=>{
+test('publisher IDs and replacement remain separate while newest foreground retires older content',()=>{
   let now=0;const q=createDisplayQueue({clock:()=>now});
-  q.show('agent-a',message());q.show('agent-b',message());
-  assert.equal(q.snapshot().length,2);assert.throws(()=>q.show('agent-a',message()),/exists/);
+  q.show('agent-a',message());assert.throws(()=>q.show('agent-a',message()),/exists/);q.show('agent-b',message());
+  assert.equal(q.snapshot().length,1);
   q.show('agent-a',message('text',{body:'Sample changed'},{replace:true,ttl_s:5}));
   assert.equal(q.snapshot().find(x=>x.publisher==='agent-a').message.content.body,'Sample changed');
   assert.equal(q.clear('agent-b','not-owned'),false);
-  now=5001;assert.equal(q.snapshot().length,1);assert.equal(q.snapshot()[0].publisher,'agent-b');
+  now=5001;assert.equal(q.snapshot().length,0);
 });
 
 test('duplicate accepted revision cannot renew TTL; stale feed revisions refuse',()=>{
@@ -94,7 +94,7 @@ test('owner dismissal always works even if agent asks for nondismissible content
 
 test('queue quota and priority remain bounded and preserve explicit owner exit',()=>{
   const q=createDisplayQueue();for(let i=0;i<8;i++)q.show('agent-a',message('text',{body:'Sample'},{id:'id-'+i}));
-  assert.throws(()=>q.show('agent-a',message()),/limit/);
+  q.show('agent-a',message());assert.equal(q.snapshot().length,1);
   q.show('agent-b',message('notify',{text:'Sample',level:'warning'},{priority:'attention'}));
   assert.equal(q.snapshot()[0].publisher,'agent-b');q.clearAll();assert.equal(q.snapshot().length,0);
 });
@@ -180,12 +180,12 @@ test('lists and tables paginate rather than shrinking type or clipping all rows'
   assert.match(root.textContent,/Sample row 0/);assert.doesNotMatch(root.textContent,/Sample row 19/);
 });
 
-test('navigation reaches another publisher after the final page',()=>{
+test('navigation cannot reveal a retired publisher after the final page',()=>{
   const host=document.createElement('main');const view=createDisplaySurface({host});
   view.show('one',message('text',{body:'One'}));
   view.show('two',message('text',{body:'Two'}));
   assert.match(host.textContent,/Two/);
-  view.next();assert.match(host.textContent,/One/);
+  view.next();assert.doesNotMatch(host.textContent,/One/);
   view.next(-1);assert.match(host.textContent,/Two/);
 });
 
@@ -242,26 +242,22 @@ test('placement defaults preserve ambient content and reject arbitrary layout da
   }
   assert.equal(normalizeDisplay(message('notify',{text:'Sample'})).placement,'toast');
   assert.equal(normalizeDisplay(message('media',{asset_id:'a'})).placement,'stage');
-  for(const placement of ['toast','card','half','stage'])assert.equal(normalizeDisplay(message('text',{body:'Sample'},{placement})).placement,placement);
+  for(const placement of ['toast','card','half','stage'])assert.equal(normalizeDisplay(message('text',{body:'Sample'},{placement})).placement,placement==='half'?'card':placement);
   for(const placement of ['fullscreen',{x:0},true])assert.throws(()=>normalizeDisplay(message('text',{body:'x'},{placement})),DisplayError);
 });
 
-test('several default cards stack, and the oldest is evicted when the budget fills',()=>{
-  const dropped=[];const {root,display}=surface({onDismiss:(publisher,id)=>dropped.push([publisher,id])});
+test('one foreground remains after any number of new cards',()=>{
+  const {root,display}=surface();
   display.show('agent',message('text',{body:'First'},{id:'first'}));
   display.show('agent',message('text',{body:'Second'},{id:'second'}));
-  assert.match(root.textContent,/First/);assert.match(root.textContent,/Second/);
-  assert.equal(root.attributes['data-mode'],'ambient');
-  for(let i=0;i<6;i++)display.show('agent',message('text',{body:'Later '+i},{id:'later-'+i}));
-  assert.ok(dropped.some(([,id])=>id==='first'));assert.doesNotMatch(root.textContent,/First/);
-  assert.ok(display.queue.snapshot().length>=2);
+  assert.doesNotMatch(root.textContent,/First/);assert.match(root.textContent,/Second/);
+  assert.equal(display.queue.snapshot().length,1);
 });
-
-test('stage takeover is explicit and closing it reveals the ambient cards again',()=>{
+test('closing a stage leaves Main empty without resurrecting ambient content',()=>{
   const {root,display}=surface();display.show('agent',message('text',{body:'Ambient'},{id:'ambient'}));
   display.show('agent',message('text',{body:'Explicit stage'},{id:'stage',placement:'stage'}));
   assert.equal(root.attributes['data-mode'],'stage');
-  display.clear('agent','stage');assert.equal(root.attributes['data-mode'],'ambient');assert.match(root.textContent,/Ambient/);
+  display.clear('agent','stage');assert.equal(root.hidden,true);assert.doesNotMatch(root.textContent,/Ambient/);
 });
 
 test('overflow dismissal during feed application is bound to that arriving frame',async()=>{

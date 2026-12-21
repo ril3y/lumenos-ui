@@ -106,7 +106,7 @@ Replay history is bounded (512 message revisions, 32 generations); this is a
 volatile view, not durable authorization. The service must retain the authoritative
 expiry/dismissal state and never replay a retired generation.
 
-At most 16 entries total and eight per publisher. Priority is advisory; it never grants a right to wake the display or bypass placement. Previous/Next controls page the selected card; keyboard navigation can move between cards. Close is always available, even when an agent requests
+Regions-v2 keeps one foreground and at most three toasts. Priority orders toasts only; it never grants a right to wake the display or bypass placement. Previous/Next controls page the selected content; they never reveal a retired foreground. Close is always available, even when an agent requests
 `dismissible:false`; it dismisses the selected message. Service-side dismissal
 must persist for its remaining lifetime. Labels/controls survive progress ticks.
 The bridge must handle native media TTL, stop, and terminal status; hiding or
@@ -176,33 +176,42 @@ decode; no remote resource is fetched. Assertions include six exact token values
 fixed physical Stage margins, visible controls, no band overlap or scroll, and no
 spurious image-error placeholder. Screenshots: `evidence/display-v1/scale-*.png`.
 
-## Placement (supersedes default Stage takeover)
+## Placement: regions-v2
 
-Without placement, notify uses toast, media/video uses stage, and text/list/table/
-image/gallery/audio use card. Only explicit half/stage (or the video default)
-reserves a takeover. The placement enum is data; arbitrary coordinates/styles
-are refused. The MCP show/notify tools expose the same optional named placement
-parameter and refuse conflicting body/argument placements.
+Default placements remain notify → toast, media/video → stage and all other types
+→ card. half is a deprecated alias normalized to card in acknowledgements and
+frames. Geometry and CSS remain image-owned; MCP accepts named placement only.
 
-Ambient card/toast windows leave the shell visible around them. Cards occupy
-the middle field, at most 960×1000 on the physical canvas. Their actual header,
-content and controls are measured: a short card is not padded to a full Stage.
-Single-page cards omit a redundant pager. Several cards stack with 16px spacing;
-the oldest is dismissed when the field is full, and toasts are limited to three.
-Dismissal is sent to the service for the observed revision, including evictions
-during arrival of a new feed snapshot. It is not merely a hidden stale DOM node.
-Half reserves the lower half with the top ambient widgets still visible; Stage
-uses the approved full Stage. New Stage/half views replace older views of that
-placement. Closing/expiring them reveals remaining ambient cards. Quiet/sleep
-policy still hides every placement without waking the Mirror.
+Header keeps clock/weather, Main is x60–1020, y440–1440, and Footer holds
+forecast/tides at y1440–1860. One content-sized foreground occupies Main. A newer
+accepted foreground retires the previous one, including another publisher's,
+as owner display policy. Clear, expiry, reconnect and retries never resurrect
+it. The server retires atomically with audit; the renderer also enforces the
+same lifecycle for direct previews. Retry with the same idempotency key returns
+the original acknowledgement without reclaiming foreground.
 
-The short dev-call script is in the companion image repository at
-`services/lumenos-control/host/demo-display.py`, with setup in `DEV-CALLS.md`.
-It makes actual curl + MCP calls over pinned TLS, uses sample data, and does not
-request Stage unless the operator passes --include-stage. It was tested against
-a local synthetic runtime, not the actual Mirror.
+Stage uses Main+Footer with an image-owned compact Header strip. The ordinary
+Footer returns when Stage ends; former foreground content does not. Quiet/sleep
+hides all content without waking the Mirror. Old legacy pushed cards and the
+wordmark are hidden while a typed foreground is active.
 
-Placement evidence: `placement-browser.txt`, ambient-two-cards-*.png, half/stage
-screenshots at all four factors; `card-scale-matrix.txt` (96 states/4528 pages)
-and `stage-scale-matrix.txt` (96 states/3143 pages). These supersede the older
-single-Stage scale screenshots as the current product behavior.
+Toasts have a separate lane of at most three. It reserves space below foreground
+rather than overlaying it or the Header. Attention orders toasts only. The oldest
+toast retires on overflow. Text never shrinks: foreground pages, and notices clamp
+to the available lines. Owner text scaling and monotonic TTL survive reflow.
+
+The face reports X-LumenOS-Layout: regions-v2 to the fixed local web bridge. The
+bridge relays that named value over the kernel-authenticated Unix path. State
+advertises layout:regions-v2 only with a fresh matching heartbeat; old/missing
+heartbeats clear it. This remains within the documented trusted-local HTTP
+boundary, not isolation from arbitrary local applications.
+
+The companion image's services/lumenos-control/host/demo-display.py exercises
+real curl + MCP over pinned TLS with synthetic data; --include-stage opts into
+Stage. Device calls and registration remain owner-controlled.
+
+Evidence: evidence/regions-v2 contains 24 maximum-content foreground/toast cases
+at all four owner scales. tests/regions-browser.py checks Header/Footer visibility,
+non-overlap, text visibility and retirement. The Stage/card/toast matrices cover
+288 type/scale/viewport states; half has exact schema alias coverage. Earlier
+stack/half-takeover screenshots are historical and no longer describe behavior.

@@ -4,7 +4,7 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
   async function poll(){
     if(stopped||busy)return;busy=true;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),2500);
     try{
-      const response=await fetchImpl('/api/display',{cache:'no-store',credentials:'omit',signal:controller.signal});
+      const response=await fetchImpl('/api/display',{headers:{'X-LumenOS-Layout':'regions-v2'},cache:'no-store',credentials:'omit',signal:controller.signal});
       if(!response.ok)throw Error('Display bridge unavailable');
       const raw=await response.text();if(raw.length>1048576)throw Error('Display feed too large');
       const value=JSON.parse(raw);if(stopped)return;

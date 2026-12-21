@@ -12,3 +12,11 @@ test('regions toasts have an independent three-message bound',()=>{
  for(let i=0;i<4;i++)q.show('b',msg('toast'+i,'toast'));
  assert.deepEqual(q.snapshot().map(r=>r.message.id),['main','toast1','toast2','toast3']);
 });
+
+test('a retired revision in a later frame cannot retire the current foreground',()=>{
+ const q=createDisplayQueue(),row=(publisher,id)=>({publisher,revision:1,remaining_ms:100000,message:msg(id)});
+ const apply=(seq,entries)=>q.apply({schema:1,generation:'synthetic',seq,entries});
+ apply(1,[row('a','one')]);apply(2,[row('b','two')]);
+ apply(3,[row('b','two'),row('a','one')]);
+ assert.deepEqual(q.snapshot().map(r=>r.message.id),['two']);
+});
