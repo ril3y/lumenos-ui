@@ -164,7 +164,7 @@ test('API3 fallback: a platform that ignores ?schema=2 delivers schema 1, render
     b.start();await new Promise(r=>setTimeout(r,15));
     assert.equal(got.length,1);assert.equal(got[0][0].schema,1);
     const plan=normalizeFace(got[0][0]);assert.deepEqual(plan.pages.map(p=>p.id),['home']);
-    for(const minute of [0,570,1380])assert.deepEqual((({page,asleep,why})=>({page,asleep,why}))(activePage(plan.face,{valid:true,day:1,minute},{signal:'present',eventMs:0,nowMs:1,generation:'g'},null)),
+    for(const minute of [0,570,1380])assert.deepEqual((({page,asleep,why})=>({page,asleep,why}))(activePage(plan.face,{day:1,minute,clockValid:true},{state:'present',monoS:1,generation:'g',lastMotionAgeS:0},null)),
       {page:'home',asleep:false,why:'home'},'no rules at minute '+minute);
   }finally{b.stop();}
 });

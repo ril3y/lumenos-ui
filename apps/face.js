@@ -70,7 +70,7 @@ export function createFace({root=document.documentElement,screen,store,display=n
     if(built===want)return;
     // Same document, another page: cross-fade. A new document (save, preview, restore) or the first build: at once.
     const fade=built!==null&&built.slice(0,built.lastIndexOf('#'))===current.key?pageFade:0;
-    if(fade)ghost(fade);
+    if(fade&&!ghostless)ghost(fade);
     built=want;build(current.plan.page(shown.page),fade);
   }
   function park(){
@@ -129,40 +129,43 @@ export function createFace({root=document.documentElement,screen,store,display=n
   function clearGhosts(){for(const g of ghosts){clearTimer(g.timer);g.node.remove();}ghosts=[];}
 
   /* Page selection. */
-  let pageFade=0;
+  let pageFade=0,ghostless=false;
+  // Presence for the rules, in seconds. The event's wall time (record ts - age) is the same on every poll of the same
+  // event; it is mapped onto the monotonic clock here, so the latch deadline never depends on later wall steps.
   function presenceInput(){
-    const sensors=store?.snapshot().sensors,mono=monoNow(),wall=wallNow();
-    const known=presenceSignal(sensors,Infinity)!=='unknown';
-    // The event's wall time (record ts - age) is the same on every poll of the same event; mapped to monotonic now.
-    const event=known&&Number.isFinite(sensors.ts)?mono-(wall-(sensors.ts-sensors.presenceAge)*1000):null;
-    return {signal:known&&Number.isFinite(event)?'present':'unknown',eventMs:known&&Number.isFinite(event)?event:null,nowMs:mono,generation};
+    const sensors=store?.snapshot().sensors,monoS=monoNow()/1000,wallS=wallNow()/1000;
+    const known=presenceSignal(sensors,Infinity)!=='unknown'&&Number.isFinite(sensors.ts);
+    if(!known)return {state:'unknown',monoS,generation};
+    return {state:'present',monoS,generation,eventMonoS:monoS-(wallS-(sensors.ts-sensors.presenceAge))};
   }
+  const presenceKey=p=>p.state==='unknown'?'unknown':Math.round(p.eventMonoS)+'|'+p.generation;
   function evaluate(animate=true){
     if(!current)return;
     const clock=localClock(wallNow(),timeZone()),presence=presenceInput();
-    watch={offset:wallNow()-monoNow(),zone:clock.zone,presence:presence.eventMs===null?'unknown':Math.round(presence.eventMs/1000)+'|'+generation};
+    watch={offset:wallNow()-monoNow(),zone:clock.tz,presence:presenceKey(presence)};
+    // A preview is shown as delivered (its first page), rules ignored; the motion latch carries on underneath.
     const face=current.preview?{schema:2,pages:current.plan.face.pages.slice(0,1),rules:null}:current.plan.face;
-    const r=activePage(face,clock,presence,latch);latch=r.nextLatch;
+    const r=activePage(face,clock,presence,latch);if(!current.preview)latch=r.nextLatch;
     const motion=current.plan.rules?.motion,before=shown;
     shown={page:r.page,asleep:r.asleep,why:r.why};
+    ghostless=before.asleep;   // the leaving page was hidden by sleep: nothing to fade out
     pageFade=!animate?0:shown.why==='motion'&&before.why!=='motion'?motion.fadeInMs:before.why==='motion'&&shown.why!=='motion'?motion.fadeOutMs:PAGE_FADE_MS;
     if(before.asleep&&!shown.asleep)for(const b of boxes)b.node.style.setProperty('--fade-ms',PAGE_FADE_MS+'ms');   // wake fades in
     root.toggleAttribute('data-face-asleep',shown.asleep);root.setAttribute('data-face-page',shown.page);root.setAttribute('data-face-why',shown.why);
     layout();
     if(before.page===shown.page&&before.asleep!==shown.asleep)store?.publish('face.page',{...shown});
-    schedule(r,presence.nowMs);
+    schedule(r,presence.monoS);
   }
   function schedule(r,mono){
     for(const k of Object.keys(timers)){clearTimer(timers[k]);timers[k]=null;}
     if(r.nextBoundary!==null)timers.boundary=setTimer(()=>evaluate(),Math.max(0,r.nextBoundary*60000-wallNow()%60000)+50);
-    if(latchActive(r.nextLatch,mono))timers.latch=setTimer(()=>evaluate(),Math.max(0,r.nextLatch.deadlineMs-mono)+50);
+    if(latchActive(r.nextLatch,mono))timers.latch=setTimer(()=>evaluate(),Math.max(0,(r.nextLatch.deadlineMonoS-mono)*1000)+50);
     timers.recovery=setTimer(()=>evaluate(),RECOVERY_MS);
   }
   /** Re-evaluate when the wall clock stepped against the monotonic clock, the zone changed, or presence moved. */
   function watchInputs(){
     if(!current)return;
-    const p=presenceInput(),key=p.eventMs===null?'unknown':Math.round(p.eventMs/1000)+'|'+generation;
-    const zone=localClock(wallNow(),timeZone()).zone;
+    const key=presenceKey(presenceInput()),zone=localClock(wallNow(),timeZone()).tz;
     if(Math.abs(wallNow()-monoNow()-watch.offset)>2000||zone!==watch.zone||key!==watch.presence)evaluate();
   }
 
