@@ -89,7 +89,7 @@ export function normalizeFace(doc){
 
 function plan(doc){
   const containers=doc.containers.map((c,index)=>({...c,index,kind:kindOf(c)}));
-  const slot=name=>containers.find(c=>holds(c,name)),rect=c=>({x:c.x,y:c.y,w:c.w,h:c.h});
+  const slot=name=>containers.find(c=>holds(c,name)),rect=c=>({x:c.x,y:c.y,w:c.w,h:c.h,z:c.z,index:c.index});
   const guides=containers.filter(c=>c.kind==='guide'),boxes=containers.filter(c=>c.kind==='box');
   const toast=slot('toasts'),colors=doc.theme.preset==='scene'?null:doc.theme.preset==='custom'?doc.theme.colors:CATALOG.presets[doc.theme.preset];
   const warnings=containers.filter(c=>c.kind!=='guide'&&guides.some(g=>intersects(g,c))).map(c=>({warning:'keep_clear_crossed',at:`containers[${c.index}]`}));

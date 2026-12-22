@@ -38,10 +38,10 @@ test('valid fixtures normalize; keep-clear warnings are exactly as specified',()
   const d=normalizeFace(json('valid/default.json'));
   assert.deepEqual(d.warnings,[{warning:'keep_clear_crossed',at:'containers[2]'}]);
   assert.deepEqual(d.boxes.map(b=>b.id),['wordmark','now','weather','footer']);assert.deepEqual(d.guides.map(g=>g.id),['keep-clear']);
-  assert.deepEqual(d.lanes,{main:{x:60,y:440,w:960,h:1000},toast:{x:470,y:460,w:550,h:240},max:3});
+  assert.deepEqual(d.lanes,{main:{x:60,y:440,w:960,h:1000,z:0,index:0},toast:{x:470,y:460,w:550,h:240,z:3,index:5},max:3});
   assert.equal(d.theme.colors,null);
   const c=normalizeFace(json('valid/cycle-motion.json'));
-  assert.deepEqual(c.warnings,[]);assert.deepEqual(c.lanes.toast,{x:60,y:1196,w:960,h:240});
+  assert.deepEqual(c.warnings,[]);assert.deepEqual(c.lanes.toast,{x:60,y:1196,w:960,h:240,z:2,index:c.lanes.toast.index});
   assert.deepEqual(c.theme.colors,CATALOG.presets.amber);
 });
 

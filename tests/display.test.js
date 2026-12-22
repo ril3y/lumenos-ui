@@ -325,8 +325,33 @@ test('a toast rect that leaves no usable side of Main: Main keeps its whole rect
   full.display.show('agent',message('text',{body:'Main'},{id:'main'}));full.display.show('agent',toast('t'));
   assert.deepEqual([full.vars['--lane-top'],full.vars['--lane-height']],['440px','480px']);
   assert.deepEqual(full.geometry.at(-1).main,{x:60,y:440,w:960,h:480});
-  const thin=laned({main:{x:60,y:440,w:960,h:600},toast:{x:60,y:560,w:960,h:400},max:3});   // above 96, below 0: both under 240
+  const thin=laned({main:{x:60,y:440,w:960,h:600},toast:{x:60,y:560,w:960,h:400},max:3});   // above 96, below 0: both under the 480 slot minimum
   thin.display.show('agent',message('text',{body:'Main'},{id:'main'}));thin.display.show('agent',toast('t'));
   assert.deepEqual([thin.vars['--lane-top'],thin.vars['--lane-height']],['440px','600px']);
   for(const s of [full,thin])assert.ok(parseFloat(s.vars['--lane-height'])>0);
+});
+/* code-lulu review face-editor-8ef5229 P2: Main is never cropped below its slot minimum to dodge a toast. */
+test('Main never shrinks below the slot minimum or the card minimum: it keeps its rect and the toast layers',()=>{
+  for(const scale of [.85,1,1.25,1.5]){
+    const s=laned({main:{x:60,y:440,w:960,h:480,z:20,index:0},toast:{x:60,y:704,w:480,h:120,z:0,index:1},max:3});s.display.setTextScale(scale);
+    s.display.show('agent',message('text',{body:'Main'},{id:'main'}));s.display.show('agent',toast('t'));
+    assert.deepEqual([s.vars['--lane-top'],s.vars['--lane-height']],['440px','480px'],'review repro at '+scale+' (old: 440/240)');
+  }
+  // a side that keeps 480 canvas px (the catalog agent-main minimum) is still used: the default face keeps today's split
+  const roomy=laned({main:{x:60,y:440,w:960,h:1000},toast:{x:60,y:700,w:960,h:120},max:3});
+  roomy.display.show('agent',message('text',{body:'Main'},{id:'main'}));roomy.display.show('agent',toast('t'));
+  assert.deepEqual([roomy.vars['--lane-top'],roomy.vars['--lane-height']],['844px','596px']);
+  // one canvas px short of the minimum on both sides: whole rect
+  const tight=laned({main:{x:60,y:440,w:960,h:1000},toast:{x:60,y:943,w:960,h:120},max:3});   // above 479, below 353
+  tight.display.show('agent',message('text',{body:'Main'},{id:'main'}));tight.display.show('agent',toast('t'));
+  assert.deepEqual([tight.vars['--lane-top'],tight.vars['--lane-height']],['440px','1000px']);
+});
+test('slot z orders the two lanes (ascending z, ties to array order); no face keeps toasts above',()=>{
+  const zOf=s=>[s.root.children[0].style.zIndex,s.root.children[1].style.zIndex];   // [Main lane, toast lane]
+  const show=s=>{s.display.show('agent',message('text',{body:'Main'},{id:'main'}));s.display.show('agent',toast('t'));return s;};
+  assert.deepEqual(zOf(show(laned({...DEFAULT_LANES,main:{...DEFAULT_LANES.main,z:0,index:0},toast:{...DEFAULT_LANES.toast,z:3,index:5}}))),['1','2'],'default: toasts above');
+  assert.deepEqual(zOf(show(laned({main:{x:60,y:440,w:960,h:480,z:20,index:0},toast:{x:60,y:600,w:480,h:120,z:0,index:1},max:3}))),['2','1'],'Main z20 over toast z0');
+  assert.deepEqual(zOf(show(laned({main:{x:60,y:440,w:960,h:480,z:5,index:3},toast:{x:60,y:600,w:480,h:120,z:5,index:1},max:3}))),['2','1'],'tie: later in the array paints above');
+  assert.deepEqual(zOf(show(laned({main:{x:60,y:440,w:960,h:480,z:5,index:0},toast:{x:60,y:600,w:480,h:120,z:5,index:1},max:3}))),['1','2']);
+  assert.deepEqual(zOf(show(laned(null))),['',''],'no face: auto, toast lane after Main in the DOM');
 });

@@ -2,7 +2,12 @@
 import {el} from './components.js';
 import {createDisplayQueue} from './display-state.js';
 import {createDisplayCard} from './display-card.js';
-const STAGE={x:60,y:200,w:960,h:1660},MAIN_MIN=240; // Stage lane, canvas px: not owner-movable; the smallest Main beside toasts
+import {CATALOG} from './face-catalog.js';
+const STAGE={x:60,y:200,w:960,h:1660}; // Stage lane, canvas px: not owner-movable
+// The smallest canvas height a foreground card needs to stay readable (title, source, two body lines and
+// footer) per text scale, measured with maximum admitted titles in tests/face-slots-browser.py (292/327/386/446
+// at 0.85/1/1.25/1.5), rounded up. All sit under the 480 agent-main catalog minimum, which therefore governs.
+export const CARD_MIN={0.85:300,1:340,1.25:400,1.5:460};
 export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},lanes=null,onGeometry=()=>{}}){
   const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'}),toasts=el('div',{class:'display-toast-lane'});
   let scale=1,allowed=true,disposed=false,selected=null,context={};
@@ -16,13 +21,23 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     const main=px(lanes.main);
     return {width,height,u,ox,margin:main.x,laneWidth:main.w,top:main.y,budget:main.h,main,toast:px(lanes.toast),stage:px(STAGE),max:lanes.max};
   }
-  // Main beside a toast rect it intersects: the larger of the part above (toast top - 24) and below (toast bottom + 24).
-  // When neither side keeps MAIN_MIN canvas px, Main keeps its whole rect and the toasts layer above it (spec 15: system slots may overlap).
+  // Main beside a toast rect it intersects (spec 15, D4: toasts may layer). Main moves to the larger side above
+  // (toast top - 24) or below (toast bottom + 24) only when that side still holds the slot's configured minimum
+  // (catalog agent-main minH) and the card's readable minimum at this scale. Otherwise Main never shrinks: it keeps
+  // its whole rect and the slots stack by their owner z (laneOrder).
   function mainLane(base,toast,u){
     if(!(toast.x<base.x+base.w&&base.x<toast.x+toast.w&&toast.y<base.y+base.h&&base.y<toast.y+toast.h))return base;
     const above=toast.y-24*u-base.y,below=base.y+base.h-(toast.y+toast.h+24*u);
-    if(Math.max(above,below)<MAIN_MIN*u)return base;
+    const need=Math.max(CATALOG.apps['agent-main'].minH[String(scale)]??480,CARD_MIN[scale]??480)*u;
+    if(Math.max(above,below)<need)return base;
     return above>=below?{...base,h:above}:{...base,y:toast.y+toast.h+24*u,h:below};
+  }
+  // Paint order of the two slot lanes inside the surface's own stacking context (z-index 100, under the Header
+  // and Stage bar at 101): ascending owner z, ties to face array order. Without a face, toasts stay above.
+  function laneOrder(){
+    if(!lanes?.main||!lanes?.toast)return {main:'',toast:''};
+    const mz=lanes.main.z??0,tz=lanes.toast.z??0,mi=lanes.main.index??0,ti=lanes.toast.index??1;
+    const mainAbove=mz>tz||mz===tz&&mi>ti;return {main:mainAbove?'2':'1',toast:mainAbove?'1':'2'};
   }
   // Window height for text from an estimate of its wrapped lines (Manrope ≈ 0.58 em per character).
   function textHeight(m,g){
@@ -77,6 +92,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     host.style.setProperty('--lane-top',top+'px');host.style.setProperty('--lane-height',foregroundHeight+'px');
     host.style.setProperty('--toast-top',toastTop+'px');host.style.setProperty('--toast-height',noticeHeight+'px');
     host.style.setProperty('--toast-left',toastLeft+'px');host.style.setProperty('--toast-width',toastWidth+'px');
+    const order=laneOrder();lane.style.zIndex=order.main;toasts.style.zIndex=order.toast;
     const foregroundNodes=[],toastNodes=[];
     for(const row of rows){
       const placement=row.message.placement,isToast=placement==='toast';
