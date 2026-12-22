@@ -64,10 +64,11 @@ export function normalizeFace(doc){
   if(cs.length>12||cs.reduce((n,c)=>n+c.apps.length,0)>24)fail('face_limit','containers');                          // 6
   const placed=new Set();each((c,i,a,j)=>{if(app(a.app).role==='guide')return;                                       // 7
     if(placed.has(a.app))fail('face_app_duplicate',`containers[${i}].apps[${j}].app`);placed.add(a.app);});
-  for(const name of SLOTS)if(!placed.has(name))fail('face_slot_invalid','containers');                              // 8
+  // 8, in the server/editor order: each slot or guide container's shape first, then the required slots.
   cs.forEach((c,i)=>{if(!c.apps.some(a=>SLOTS.includes(a.app)||app(a.app).role==='guide'))return;const at=`containers[${i}]`;
     if(c.apps.length!==1)fail('face_slot_invalid',at+'.apps');if(c.mode!=='stack')fail('face_slot_invalid',at+'.mode');
     if(c.cycle!==null)fail('face_slot_invalid',at+'.cycle');if(c.visibility.when!=='always')fail('face_slot_invalid',at+'.visibility.when');});
+  for(const name of SLOTS)if(!placed.has(name))fail('face_slot_invalid','containers');
   cs.forEach((c,i)=>{if(c.x+c.w>1020)fail('face_rect_invalid',`containers[${i}].w`);if(c.y+c.h>1860)fail('face_rect_invalid',`containers[${i}].h`);}); // 9
   cs.forEach((c,i)=>{const at=`containers[${i}]`;                                                                      // 10
     if(holds(c,'agent-main')){if(c.w<600)fail('face_rect_invalid',at+'.w');if(c.h<480)fail('face_rect_invalid',at+'.h');}
