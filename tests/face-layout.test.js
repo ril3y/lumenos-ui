@@ -74,7 +74,8 @@ test('bounds: each integer field at min/max passes and one past refuses; bools a
   assert.deepEqual(cycle({dwellS:5,crossfadeMs:2100}),{error:'face_fields',at:'containers[4].cycle.crossfadeMs'});
   assert.deepEqual(cycle({dwellS:5,crossfadeMs:450}),{error:'face_fields',at:'containers[4].cycle.crossfadeMs'});
   for(const bad of [null,[],'face',1])assert.deepEqual(refusal(bad),{error:'face_fields',at:''});
-  assert.deepEqual(refusal({...defaultFace(),schema:2}),{error:'face_fields',at:'schema'});
+  assert.deepEqual(refusal({...defaultFace(),schema:3}),{error:'face_fields',at:'schema'});
+  assert.deepEqual(refusal({...defaultFace(),schema:2}),{error:'face_fields',at:'containers'},'schema 2 has pages, not containers');
 });
 
 test('section 15 rules: guides may overlap anything, slots may overlap, any number of guides',()=>{

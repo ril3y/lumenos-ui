@@ -52,49 +52,112 @@ const kindOf=c=>{const name=c.apps[0].app;return SLOTS.includes(name)?'slot':app
 const holds=(c,name)=>c.apps.some(a=>a.app===name);
 export const intersects=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
 
-/** Validate a face document. Returns a frozen plan; throws FaceError {error, at}. */
+/** Validate a face document (schema 1 or 2). Returns a frozen plan; throws FaceError {error, at}.
+ *  A schema-1 document is migrated in memory to schema 2 (one Home page, no rules: face-pages spec section 1).
+ *  plan.pages[i] = {id, name, containers, boxes, guides, warnings, lanes}; plan.boxes/guides/warnings/lanes are
+ *  Home's (pages[0]), so a single-page caller sees the schema-1 plan unchanged. */
 export function normalizeFace(doc){
   let text;try{text=canonicalJSON(doc);}catch{fail('face_fields','');}
+  if(isObj(doc)&&doc.schema===2)return normalizeFace2(doc,text);
   if(text.length>MAX_BYTES)fail('face_too_large','');                                   // 1 size (ASCII after escaping)
   shape(doc,'',ROOT);                                                                    // 2 fields
-  const cs=doc.containers,each=fn=>cs.forEach((c,i)=>c.apps.forEach((a,j)=>fn(c,i,a,j)));
-  each((c,i,a,j)=>{if(!Object.hasOwn(CATALOG.apps,a.app))fail('face_app_unknown',`containers[${i}].apps[${j}].app`);}); // 3
-  each((c,i,a,j)=>shape(a.opts,`containers[${i}].apps[${j}].opts`,OPTS[a.app],'face_option_invalid'));               // 4
-  const ids=new Set();cs.forEach((c,i)=>{if(ids.has(c.id))fail('face_id_duplicate',`containers[${i}].id`);ids.add(c.id);}); // 5
-  if(cs.length>12||cs.reduce((n,c)=>n+c.apps.length,0)>24)fail('face_limit','containers');                          // 6
+  checkContainers(doc.containers,'');
+  checkTheme(doc.theme);
+  const face=migrate(doc);
+  return plan(face,true);
+}
+
+/* Phases 3-14 for one container list; `base` prefixes every at (`pages[1].` for schema 2). */
+function checkContainers(cs,base){
+  const each=fn=>cs.forEach((c,i)=>c.apps.forEach((a,j)=>fn(c,i,a,j))),C=i=>`${base}containers[${i}]`;
+  each((c,i,a,j)=>{if(!Object.hasOwn(CATALOG.apps,a.app))fail('face_app_unknown',`${C(i)}.apps[${j}].app`);}); // 3
+  each((c,i,a,j)=>shape(a.opts,`${C(i)}.apps[${j}].opts`,OPTS[a.app],'face_option_invalid'));               // 4
+  const ids=new Set();cs.forEach((c,i)=>{if(ids.has(c.id))fail('face_id_duplicate',`${C(i)}.id`);ids.add(c.id);}); // 5
+  if(cs.length>12||cs.reduce((n,c)=>n+c.apps.length,0)>24)fail('face_limit',base+'containers');                 // 6
   const placed=new Set();each((c,i,a,j)=>{if(app(a.app).role==='guide')return;                                       // 7
-    if(placed.has(a.app))fail('face_app_duplicate',`containers[${i}].apps[${j}].app`);placed.add(a.app);});
+    if(placed.has(a.app))fail('face_app_duplicate',`${C(i)}.apps[${j}].app`);placed.add(a.app);});
   // 8, in the server/editor order: each slot or guide container's shape first, then the required slots.
-  cs.forEach((c,i)=>{if(!c.apps.some(a=>SLOTS.includes(a.app)||app(a.app).role==='guide'))return;const at=`containers[${i}]`;
+  cs.forEach((c,i)=>{if(!c.apps.some(a=>SLOTS.includes(a.app)||app(a.app).role==='guide'))return;const at=C(i);
     if(c.apps.length!==1)fail('face_slot_invalid',at+'.apps');if(c.mode!=='stack')fail('face_slot_invalid',at+'.mode');
     if(c.cycle!==null)fail('face_slot_invalid',at+'.cycle');if(c.visibility.when!=='always')fail('face_slot_invalid',at+'.visibility.when');});
-  for(const name of SLOTS)if(!placed.has(name))fail('face_slot_invalid','containers');
-  cs.forEach((c,i)=>{if(c.x+c.w>1020)fail('face_rect_invalid',`containers[${i}].w`);if(c.y+c.h>1860)fail('face_rect_invalid',`containers[${i}].h`);}); // 9
-  cs.forEach((c,i)=>{const at=`containers[${i}]`;                                                                      // 10
+  for(const name of SLOTS)if(!placed.has(name))fail(base?'face_page_slot_missing':'face_slot_invalid',base+'containers');
+  cs.forEach((c,i)=>{if(c.x+c.w>1020)fail('face_rect_invalid',`${C(i)}.w`);if(c.y+c.h>1860)fail('face_rect_invalid',`${C(i)}.h`);}); // 9
+  cs.forEach((c,i)=>{const at=C(i);                                                                                     // 10
     if(holds(c,'agent-main')){if(c.w<600)fail('face_rect_invalid',at+'.w');if(c.h<480)fail('face_rect_invalid',at+'.h');}
     if(holds(c,'toasts')){if(c.w<480||c.w>960)fail('face_rect_invalid',at+'.w');if(c.h<120||c.h>480)fail('face_rect_invalid',at+'.h');}});
   const ordinary=cs.map((c,i)=>[c,i]).filter(([c])=>kindOf(c)==='box');                                            // 11
-  ordinary.forEach(([c,i],k)=>{if(ordinary.slice(0,k).some(([b])=>intersects(b,c)))fail('containers_overlap',`containers[${i}]`);});
-  cs.forEach((c,i)=>{if(c.w<Math.max(...c.apps.map(minW)))fail('face_too_small',`containers[${i}].w`);});           // 12
+  ordinary.forEach(([c,i],k)=>{if(ordinary.slice(0,k).some(([b])=>intersects(b,c)))fail('containers_overlap',C(i));});
+  cs.forEach((c,i)=>{if(c.w<Math.max(...c.apps.map(minW)))fail('face_too_small',`${C(i)}.w`);});                     // 12
   cs.forEach((c,i)=>{const need=c.mode==='cycle'?Math.max(...c.apps.map(a=>minH(a,1.5))):                          // 13
-    (a=>a?minH(a,1.5):0)(c.apps.find(a=>!droppedAt(a,1.5)));if(c.h<need)fail('face_too_small',`containers[${i}].h`);});
-  cs.forEach((c,i)=>{const at=`containers[${i}]`;                                                                      // 14
+    (a=>a?minH(a,1.5):0)(c.apps.find(a=>!droppedAt(a,1.5)));if(c.h<need)fail('face_too_small',`${C(i)}.h`);});
+  cs.forEach((c,i)=>{const at=C(i);                                                                                     // 14
     if(c.mode==='cycle'){if(c.cycle===null)fail('face_timing',at+'.cycle');if(c.apps.length<2)fail('face_timing',at+'.apps');}
     else if(c.cycle!==null)fail('face_timing',at+'.cycle');});
-  const t=doc.theme;if((t.preset==='custom')!==(t.colors!==null))fail('face_fields','theme.colors');                // 15
+}
+function checkTheme(t){
+  if((t.preset==='custom')!==(t.colors!==null))fail('face_fields','theme.colors');                                   // 15
   if(t.colors)for(const [k,floor]of [['ink',0.30],['soft',0.175],['accent',0.175]])if(luminance(t.colors[k])<floor)fail('face_contrast','theme.colors.'+k); // 16
   if(t.tint&&luminance(t.tint.color)*t.tint.alphaPct/100>0.004)fail('face_tint','theme.tint');                       // 17
-  return plan(structuredClone(doc));
 }
 
-function plan(doc){
-  const containers=doc.containers.map((c,index)=>({...c,index,kind:kindOf(c)}));
+/* Schema 2 (face-pages spec section 1 + 8.5). */
+export const MAX_BYTES_2=49152,MAX_PAGES=6,MAX_WINDOWS=12;
+export const DEFAULT_RULES=Object.freeze({sleep:{enabled:false,start:'22:30',end:'06:30',days:[0,1,2,3,4,5,6],wakeOnMotion:false},
+  windows:[],motion:{page:null,holdS:60,fadeInMs:600,fadeOutMs:1500}});
+const TIME=/^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const time=v=>typeof v==='string'&&TIME.test(v);
+const days=v=>Array.isArray(v)&&v.length>=1&&v.length<=7&&v.every(d=>isInt(d)&&d>=0&&d<=6)&&new Set(v).size===v.length;
+const PAGE={id:v=>typeof v==='string',name:v=>typeof v==='string',
+  containers:(v,at)=>Array.isArray(v)&&v.length>=2&&(v.forEach((c,i)=>shape(c,`${at}[${i}]`,CONTAINER)),true)};
+const RULES={sleep:{enabled:v=>typeof v==='boolean',start:v=>typeof v==='string',end:v=>typeof v==='string',days:v=>Array.isArray(v),wakeOnMotion:v=>typeof v==='boolean'},
+  windows:(v,at)=>Array.isArray(v)&&(v.forEach((w,i)=>shape(w,`${at}[${i}]`,{page:x=>typeof x==='string',start:x=>typeof x==='string',end:x=>typeof x==='string',days:x=>Array.isArray(x)})),true),
+  motion:{page:v=>v===null||typeof v==='string',holdS:int(5,3600),fadeInMs:int(0,5000),fadeOutMs:int(0,5000)}};
+const ROOT2={schema:v=>v===2,canvas:{w:v=>v===1080,h:v=>v===1920},theme:THEME,
+  pages:(v,at)=>Array.isArray(v)&&(v.forEach((p,i)=>shape(p,`${at}[${i}]`,PAGE)),true),rules:RULES};
+const NAME=v=>typeof v==='string'&&v.length>=1&&v.length<=24&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v);
+
+function normalizeFace2(doc,text){
+  if(text.length>MAX_BYTES_2)fail('face_too_large','');
+  shape(doc,'',ROOT2);
+  const pages=doc.pages;
+  if(pages.length<1||pages.length>MAX_PAGES)fail('face_page_invalid','pages');
+  pages.forEach((p,i)=>{if(!ID.test(p.id))fail('face_page_invalid',`pages[${i}].id`);if(!NAME(p.name))fail('face_page_invalid',`pages[${i}].name`);});
+  const seen=new Set();pages.forEach((p,i)=>{if(seen.has(p.id))fail('face_page_duplicate',`pages[${i}].id`);seen.add(p.id);});
+  if(pages[0].id!==HOME_ID)fail('face_home_required','pages[0].id');
+  const r=doc.rules,targets=new Set(pages.slice(1).map(p=>p.id));
+  const range=(x,at)=>{if(!time(x.start))fail('face_rule_invalid',at+'.start');if(!time(x.end))fail('face_rule_invalid',at+'.end');
+    if(x.start===x.end)fail('face_rule_invalid',at+'.end');if(!days(x.days))fail('face_rule_invalid',at+'.days');};
+  range(r.sleep,'rules.sleep');
+  if(r.windows.length>MAX_WINDOWS)fail('face_rule_invalid','rules.windows');
+  r.windows.forEach((w,i)=>{const at=`rules.windows[${i}]`;if(!targets.has(w.page))fail('face_rule_invalid',at+'.page');range(w,at);});
+  if(r.motion.page!==null&&!targets.has(r.motion.page))fail('face_rule_invalid','rules.motion.page');
+  pages.forEach((p,i)=>checkContainers(p.containers,`pages[${i}].`));
+  if(pages.reduce((n,p)=>n+p.containers.length,0)>12*MAX_PAGES)fail('face_limit','pages');
+  checkTheme(doc.theme);
+  return plan(structuredClone(doc),false);
+}
+export const HOME_ID='home';
+/** Schema 1 -> schema 2 in memory (spec section 1 Migration). */
+export function migrate(doc){
+  if(doc?.schema===2)return structuredClone(doc);
+  return {schema:2,canvas:structuredClone(doc.canvas),theme:structuredClone(doc.theme),
+    pages:[{id:HOME_ID,name:'Home',containers:structuredClone(doc.containers)}],rules:structuredClone(DEFAULT_RULES)};
+}
+
+function pagePlan(page,base){
+  const containers=page.containers.map((c,index)=>({...c,index,kind:kindOf(c)}));
   const slot=name=>containers.find(c=>holds(c,name)),rect=c=>({x:c.x,y:c.y,w:c.w,h:c.h,z:c.z,index:c.index});
-  const guides=containers.filter(c=>c.kind==='guide'),boxes=containers.filter(c=>c.kind==='box');
-  const toast=slot('toasts'),colors=doc.theme.preset==='scene'?null:doc.theme.preset==='custom'?doc.theme.colors:CATALOG.presets[doc.theme.preset];
-  const warnings=containers.filter(c=>c.kind!=='guide'&&guides.some(g=>intersects(g,c))).map(c=>({warning:'keep_clear_crossed',at:`containers[${c.index}]`}));
-  return Object.freeze({face:doc,theme:{...doc.theme,colors},containers,boxes,guides,warnings,
+  const guides=containers.filter(c=>c.kind==='guide'),boxes=containers.filter(c=>c.kind==='box'),toast=slot('toasts');
+  const warnings=containers.filter(c=>c.kind!=='guide'&&guides.some(g=>intersects(g,c))).map(c=>({warning:'keep_clear_crossed',at:`${base}containers[${c.index}]`}));
+  return Object.freeze({id:page.id,name:page.name,containers,boxes,guides,warnings,
     lanes:{main:rect(slot('agent-main')),toast:rect(toast),max:toast.apps[0].opts.max}});
+}
+function plan(doc,legacy){
+  const colors=doc.theme.preset==='scene'?null:doc.theme.preset==='custom'?doc.theme.colors:CATALOG.presets[doc.theme.preset];
+  const pages=doc.pages.map((p,i)=>pagePlan(p,legacy?'':`pages[${i}].`)),home=pages[0];
+  return Object.freeze({face:doc,schema:legacy?1:2,theme:{...doc.theme,colors},pages,rules:doc.rules,
+    page:id=>pages.find(p=>p.id===id)??home,
+    containers:home.containers,boxes:home.boxes,guides:home.guides,warnings:pages.flatMap(p=>p.warnings),lanes:home.lanes});
 }
 
 /** Fit (spec 6.2) for one scale. measures: {[boxId]: [height px of each app in order, gaps included]}; a box
