@@ -9,7 +9,9 @@
      face at its CURRENT scheduled page, not the page shown before the preview.
   5. an API3 platform (schema-1 delivery, the ?schema=2 query ignored) renders today's single-page face.
 
-  python3 tests/face-pages-browser.py [six|fade|sleep|preview|api3]"""
+  6. motion page: present fades it in over fadeInMs, the hold outlasts an unknown sensor, fadeOutMs back to Home.
+
+  python3 tests/face-pages-browser.py [six|fade|sleep|preview|api3|motion]"""
 import copy,importlib.util,json,sys
 from datetime import datetime
 from pathlib import Path
@@ -141,6 +143,32 @@ def preview(browser,port):
     assert not k.errors,k.errors;k.page.close()
     print('preview of a non-Home page ignores rules; expiry restores the stored face at Morning (scheduled now) PASS',flush=True)
 
+def motion(browser,port):
+    """Motion page: present -> the motion page fades in over fadeInMs; the sensor going unknown keeps the one hold
+    from the last event, then the face falls back to Home over fadeOutMs."""
+    at(datetime(2026,12,21,12,0,0))
+    hello=page('hello','Hello',toast_y=1196,now_y=1460);hello['containers']=[c for c in hello['containers'] if c['id']!='footer']
+    d=doc([home(),hello],motion={'page':'hello','holdS':10,'fadeInMs':800,'fadeOutMs':1500})
+    k=M.Kiosk(browser,port,1,[],face=('r1',d),state={'presenceAge':2,'source':'camera'});k.run(3000)
+    assert state(k)['page']=='home','no presenceStatus: unknown never triggers the motion page'
+    k.state['presenceStatus']='fresh';durations=[]
+    for _ in range(16):
+        k.run(250);s=state(k)
+        if s['ghosts']:durations.append(k.page.evaluate("getComputedStyle(document.querySelector('.face-ghost')).transitionDuration"))
+        if s['page']=='hello' and not s['ghosts']:break
+    s=state(k);assert s['page']=='hello' and s['why']=='motion',s
+    assert durations and set(durations)=={'0.8s'},('fade in over fadeInMs',durations)
+    k.state.pop('presenceStatus');k.run(3000);assert state(k)['page']=='hello','the hold runs on after the sensor goes unknown'
+    durations=[];seen=[]
+    for _ in range(40):
+        k.run(250);s=state(k);seen.append(s['page'])
+        if s['ghosts']:durations.append(k.page.evaluate("getComputedStyle(document.querySelector('.face-ghost')).transitionDuration"))
+        if s['page']=='home' and not s['ghosts']:break
+    assert state(k)['page']=='home' and seen.count('hello')<=4*10,('back to Home within the 10 s hold',seen)
+    assert durations and set(durations)=={'1.5s'},('fade out over fadeOutMs',durations)
+    assert not k.errors,k.errors;k.page.close()
+    print('motion page: fade in 0.8 s on presence, one 10 s hold through unknown, fade out 1.5 s to Home PASS',flush=True)
+
 def api3(browser,port):
     """An API3 platform: its proxy routes by path, so the ?schema=2 query is ignored and schema 1 arrives."""
     at(datetime(2026,12,21,9,41,0))
@@ -159,7 +187,7 @@ if __name__=='__main__':
     try:
         with sync_playwright()as p:
             browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-            for name,fn in [('api3',api3),('fade',fade),('sleep',sleep),('preview',preview),('six',six)]:
+            for name,fn in [('api3',api3),('motion',motion),('fade',fade),('sleep',sleep),('preview',preview),('six',six)]:
                 if only in (None,name):fn(browser,server.server_port)
             browser.close()
     finally:server.shutdown();server.server_close()
