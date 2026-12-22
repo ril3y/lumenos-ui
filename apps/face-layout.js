@@ -3,6 +3,7 @@
  * pointers as the core validator, pinned by tests/fixtures/face (tests/face-layout.test.js).
  * A refusal throws a FaceError {error, at}; the renderer then shows DEFAULT. */
 import {CATALOG} from './face-catalog.js';
+import {inRange} from './face-rules.js';
 export class FaceError extends Error{constructor(error,at){super(error+(at?' at '+at:''));this.error=error;this.at=at;}}
 const fail=(error,at)=>{throw new FaceError(error,at);};
 const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -58,7 +59,7 @@ export const intersects=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.
  *  Home's (pages[0]), so a single-page caller sees the schema-1 plan unchanged. */
 export function normalizeFace(doc){
   let text;try{text=canonicalJSON(doc);}catch{fail('face_fields','');}
-  if(isObj(doc)&&doc.schema===2)return normalizeFace2(doc,text);
+  if(!(isObj(doc)&&doc.schema===1))return normalizeFace2(doc,text);   // README: only the integer 1 takes the schema-1 phases
   if(text.length>MAX_BYTES)fail('face_too_large','');                                   // 1 size (ASCII after escaping)
   shape(doc,'',ROOT);                                                                    // 2 fields
   checkContainers(doc.containers,'');
@@ -100,40 +101,50 @@ function checkTheme(t){
   if(t.tint&&luminance(t.tint.color)*t.tint.alphaPct/100>0.004)fail('face_tint','theme.tint');                       // 17
 }
 
-/* Schema 2 (face-pages spec section 1 + 8.5). */
-export const MAX_BYTES_2=49152,MAX_PAGES=6,MAX_WINDOWS=12;
+/* Schema 2 (face-pages spec section 1 + 8.5; tests/fixtures/face/README.md "Schema-2 validation phases"). */
+export const MAX_BYTES_2=49152,MAX_PAGES=6,MAX_WINDOWS=12,MAX_TOTAL_CONTAINERS=60,MAX_TOTAL_PLACEMENTS=90;
 export const DEFAULT_RULES=Object.freeze({sleep:{enabled:false,start:'22:30',end:'06:30',days:[0,1,2,3,4,5,6],wakeOnMotion:false},
   windows:[],motion:{page:null,holdS:60,fadeInMs:600,fadeOutMs:1500}});
 const TIME=/^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-const time=v=>typeof v==='string'&&TIME.test(v);
-const days=v=>Array.isArray(v)&&v.length>=1&&v.length<=7&&v.every(d=>isInt(d)&&d>=0&&d<=6)&&new Set(v).size===v.length;
-const PAGE={id:v=>typeof v==='string',name:v=>typeof v==='string',
-  containers:(v,at)=>Array.isArray(v)&&v.length>=2&&(v.forEach((c,i)=>shape(c,`${at}[${i}]`,CONTAINER)),true)};
-const RULES={sleep:{enabled:v=>typeof v==='boolean',start:v=>typeof v==='string',end:v=>typeof v==='string',days:v=>Array.isArray(v),wakeOnMotion:v=>typeof v==='boolean'},
-  windows:(v,at)=>Array.isArray(v)&&(v.forEach((w,i)=>shape(w,`${at}[${i}]`,{page:x=>typeof x==='string',start:x=>typeof x==='string',end:x=>typeof x==='string',days:x=>Array.isArray(x)})),true),
-  motion:{page:v=>v===null||typeof v==='string',holdS:int(5,3600),fadeInMs:int(0,5000),fadeOutMs:int(0,5000)}};
+const str=v=>typeof v==='string',arr=v=>Array.isArray(v),bool=v=>typeof v==='boolean';
+// Phase 2 shapes: what later phases own (page count, id pattern, name content, windows count, time pattern, day
+// items) is only typed here.
+const PAGE={id:str,name:str,containers:(v,at)=>arr(v)&&v.length>=2&&(v.forEach((c,i)=>shape(c,`${at}[${i}]`,CONTAINER)),true)};
+const WINDOW={page:str,start:str,end:str,days:arr};
+const RULES={sleep:{enabled:bool,start:str,end:str,days:arr,wakeOnMotion:bool},
+  windows:(v,at)=>arr(v)&&(v.forEach((w,i)=>shape(w,`${at}[${i}]`,WINDOW)),true),
+  motion:{page:v=>v===null||str(v),holdS:int(5,3600),fadeInMs:int(0,5000,100),fadeOutMs:int(0,5000,100)}};
 const ROOT2={schema:v=>v===2,canvas:{w:v=>v===1080,h:v=>v===1920},theme:THEME,
-  pages:(v,at)=>Array.isArray(v)&&(v.forEach((p,i)=>shape(p,`${at}[${i}]`,PAGE)),true),rules:RULES};
-const NAME=v=>typeof v==='string'&&v.length>=1&&v.length<=24&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v);
+  pages:(v,at)=>arr(v)&&(v.forEach((p,i)=>shape(p,`${at}[${i}]`,PAGE)),true),rules:RULES};
+/** 1-24 code points; no C0/C1 controls, U+2028/2029 or lone surrogates; not only spaces. */
+export function pageNameOk(name){
+  const points=[...name];
+  return points.length>=1&&points.length<=24&&points.some(c=>c!==' ')&&points.every(c=>{const n=c.codePointAt(0);
+    return !(n<=0x1f||(n>=0x7f&&n<=0x9f)||n===0x2028||n===0x2029||(n>=0xd800&&n<=0xdfff));});
+}
 
 function normalizeFace2(doc,text){
-  if(text.length>MAX_BYTES_2)fail('face_too_large','');
-  shape(doc,'',ROOT2);
-  const pages=doc.pages;
-  if(pages.length<1||pages.length>MAX_PAGES)fail('face_page_invalid','pages');
-  pages.forEach((p,i)=>{if(!ID.test(p.id))fail('face_page_invalid',`pages[${i}].id`);if(!NAME(p.name))fail('face_page_invalid',`pages[${i}].name`);});
-  const seen=new Set();pages.forEach((p,i)=>{if(seen.has(p.id))fail('face_page_duplicate',`pages[${i}].id`);seen.add(p.id);});
+  if(text.length>MAX_BYTES_2)fail('face_too_large','');                                  // 1 size
+  shape(doc,'',ROOT2);                                                                    // 2 fields
+  const pages=doc.pages;                                                                  // 3 pages
+  if(pages.length===0)fail('face_home_required','pages');
+  if(pages.length>MAX_PAGES)fail('face_limit','pages');
   if(pages[0].id!==HOME_ID)fail('face_home_required','pages[0].id');
-  const r=doc.rules,targets=new Set(pages.slice(1).map(p=>p.id));
-  const range=(x,at)=>{if(!time(x.start))fail('face_rule_invalid',at+'.start');if(!time(x.end))fail('face_rule_invalid',at+'.end');
-    if(x.start===x.end)fail('face_rule_invalid',at+'.end');if(!days(x.days))fail('face_rule_invalid',at+'.days');};
+  const seen=new Set();
+  pages.forEach((p,i)=>{if(!ID.test(p.id))fail('face_page_invalid',`pages[${i}].id`);if(!pageNameOk(p.name))fail('face_page_invalid',`pages[${i}].name`);
+    if(seen.has(p.id))fail('face_page_duplicate',`pages[${i}].id`);seen.add(p.id);});
+  pages.forEach((p,i)=>checkContainers(p.containers,`pages[${i}].`));                   // 4 containers, page-major
+  if(pages.reduce((n,p)=>n+p.containers.length,0)>MAX_TOTAL_CONTAINERS||                  // 5 totals
+     pages.reduce((n,p)=>n+p.containers.reduce((m,c)=>m+c.apps.length,0),0)>MAX_TOTAL_PLACEMENTS)fail('face_limit','pages');
+  checkTheme(doc.theme);                                                                  // 6 theme
+  const r=doc.rules,targets=new Set(pages.slice(1).map(p=>p.id)),bad=at=>fail('face_rule_invalid',at);   // 7 rules
+  const days=(v,at)=>{if(v.length===0)bad(at);const had=new Set();
+    v.forEach((d,k)=>{if(!isInt(d)||d<0||d>6||had.has(d))bad(`${at}[${k}]`);had.add(d);});};
+  const range=(x,at)=>{if(!TIME.test(x.start))bad(at+'.start');if(!TIME.test(x.end))bad(at+'.end');if(x.start===x.end)bad(at+'.end');days(x.days,at+'.days');};
   range(r.sleep,'rules.sleep');
-  if(r.windows.length>MAX_WINDOWS)fail('face_rule_invalid','rules.windows');
-  r.windows.forEach((w,i)=>{const at=`rules.windows[${i}]`;if(!targets.has(w.page))fail('face_rule_invalid',at+'.page');range(w,at);});
-  if(r.motion.page!==null&&!targets.has(r.motion.page))fail('face_rule_invalid','rules.motion.page');
-  pages.forEach((p,i)=>checkContainers(p.containers,`pages[${i}].`));
-  if(pages.reduce((n,p)=>n+p.containers.length,0)>12*MAX_PAGES)fail('face_limit','pages');
-  checkTheme(doc.theme);
+  if(r.windows.length>MAX_WINDOWS)bad('rules.windows');
+  r.windows.forEach((w,i)=>{const at=`rules.windows[${i}]`;if(!targets.has(w.page))bad(at+'.page');range(w,at);});
+  if(r.motion.page!==null&&!targets.has(r.motion.page))bad('rules.motion.page');
   return plan(structuredClone(doc),false);
 }
 export const HOME_ID='home';
@@ -155,9 +166,18 @@ function pagePlan(page,base){
 function plan(doc,legacy){
   const colors=doc.theme.preset==='scene'?null:doc.theme.preset==='custom'?doc.theme.colors:CATALOG.presets[doc.theme.preset];
   const pages=doc.pages.map((p,i)=>pagePlan(p,legacy?'':`pages[${i}].`)),home=pages[0];
+  const overlaps=legacy?[]:windowOverlaps(doc.rules.windows).map(j=>({warning:'window_overlap',at:`rules.windows[${j}]`}));
   return Object.freeze({face:doc,schema:legacy?1:2,theme:{...doc.theme,colors},pages,rules:doc.rules,
     page:id=>pages.find(p=>p.id===id)??home,
-    containers:home.containers,boxes:home.boxes,guides:home.guides,warnings:pages.flatMap(p=>p.warnings),lanes:home.lanes});
+    containers:home.containers,boxes:home.boxes,guides:home.guides,warnings:[...pages.flatMap(p=>p.warnings),...overlaps],lanes:home.lanes});
+}
+/** Indices of windows that match some (day, minute) an earlier window also matches (the earlier one wins). */
+function windowOverlaps(windows){
+  const taken=new Uint8Array(7*1440),out=[];
+  windows.forEach((w,j)=>{let hit=false;const mine=[];
+    for(let d=0;d<7;d++)for(let m=0;m<1440;m++)if(inRange(w,d,m)){const k=d*1440+m;if(taken[k])hit=true;mine.push(k);}
+    for(const k of mine)taken[k]=1;if(hit)out.push(j);});
+  return out;
 }
 
 /** Fit (spec 6.2) for one scale. measures: {[boxId]: [height px of each app in order, gaps included]}; a box

@@ -50,7 +50,7 @@ export function stepLatch(latch,presence,holdS=DEFAULT_HOLD_S){
   const now=presence?.monoS,gen=presence?.generation??null;
   if(!Number.isFinite(now))return null;
   let next=latch&&latch.generation===gen&&now<latch.deadlineMonoS?latch:null;
-  if(presence.state==='present'&&Number.isFinite(holdS)){
+  if(presence.state!=='unknown'&&Number.isFinite(holdS)){
     const event=Number.isFinite(presence.eventMonoS)?presence.eventMonoS:Number.isFinite(presence.lastMotionAgeS)?now-presence.lastMotionAgeS:null;
     if(event!==null&&event<=now&&event+holdS>now&&(!next||event>next.eventMonoS+EVENT_SAME_S))
       next={generation:gen,eventMonoS:event,deadlineMonoS:event+holdS};
