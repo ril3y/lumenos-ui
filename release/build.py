@@ -28,7 +28,11 @@ REPO = Path(__file__).resolve().parents[1]
 COMPONENT = 'ui'
 # Bump when the UI needs something new from the image (feed paths, server
 # behaviour, unit names, Cog features). The image declares what it supports.
-PLATFORM_API = 3  # 3: face renderer (face_tag on /api/display, GET /api/face); tolerates an image without them
+# 3: face renderer (face_tag on /api/display, GET /api/face); tolerates an image without them.
+# 4: face pages, schedules and motion (face-pages spec 8.1): the renderer asks for ?schema=2 on /api/display and
+#    /api/face and runs the page rules itself (apps/face-rules.js). Against an API3 platform it still works: the
+#    query is ignored, schema 1 arrives and renders as one Home page with no rules.
+PLATFORM_API = 4
 WWW_FILES = ('index.html', 'app.js', 'theme.css', 'widgets.css', 'settings.html',
              'settings.js', 'gestures.js', 'debug.js')
 WWW_DIRS = {'apps': ('.js', '.css'), 'logos': ('.svg',), 'fonts': ('.ttf', '.woff2', '.txt')}
