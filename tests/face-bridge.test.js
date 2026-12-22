@@ -152,3 +152,19 @@ test('API4 negotiation: /api/display and /api/face both carry ?schema=2 and noth
     assert.equal(gens[0],'g7');
   }finally{b2.stop();bridge.stop();}
 });
+
+test('API3 fallback: a platform that ignores ?schema=2 delivers schema 1, rendered as one Home page with no rules',async()=>{
+  const {normalizeFace}=await import('../apps/face-layout.js');const {activePage}=await import('../apps/face-rules.js');
+  const {defaultFace}=await import('../apps/face-default.js');
+  const got=[];const legacy=defaultFace();
+  // An API3 proxy routes by path only: whatever the query, /face answers the schema-1 document.
+  const b=createDisplayBridge({surface:{apply(){}},interval:1,now:()=>0,monotonic:()=>0,onFace:(face,tag)=>got.push([face,tag]),
+    fetchImpl:async(path)=>({ok:true,text:async()=>JSON.stringify(path.split('?')[0]==='/api/face'?{tag:'r2',face:legacy}:{display:{schema:1,generation:'g',seq:1,entries:[]},settings:{},face_tag:'r2'})})});
+  try{
+    b.start();await new Promise(r=>setTimeout(r,15));
+    assert.equal(got.length,1);assert.equal(got[0][0].schema,1);
+    const plan=normalizeFace(got[0][0]);assert.deepEqual(plan.pages.map(p=>p.id),['home']);
+    for(const minute of [0,570,1380])assert.deepEqual((({page,asleep,why})=>({page,asleep,why}))(activePage(plan.face,{valid:true,day:1,minute},{signal:'present',eventMs:0,nowMs:1,generation:'g'},null)),
+      {page:'home',asleep:false,why:'home'},'no rules at minute '+minute);
+  }finally{b.stop();}
+});
