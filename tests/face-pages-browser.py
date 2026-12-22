@@ -1,6 +1,6 @@
 """Face pages in the real kiosk (face-pages spec sections 2, 6 and 8). Local fixtures only; no device or network.
 
-  1. six maximum pages (12 containers each, max-length non-ASCII names) at all four text scales: each page renders
+  1. six maximum pages (the shared limits.json: 60 containers, 90 placements, max-length non-ASCII names) at four scales: each page renders
      when its window is active, its boxes fit, and the toast lane sits in that page's slot rect.
   2. page cross-fade at a window boundary with a fake clock: the leaving page fades out as an inert copy while the
      entering page fades in (600 ms); the card and toasts stay; the Main/toast lanes move to the new slot rects.
@@ -56,24 +56,26 @@ def lane(k,q):
 def canonical(v):return len(json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=True))
 
 def six(browser,port):
+    """The shared maximum document (pages/valid/limits.json: six pages, 60 containers, 90 placements, 24-code-point
+    non-ASCII names) with each page's toast slot moved, shown page by page through a window covering now."""
     at(datetime(2026,12,21,9,41,0))
-    names=['Home','Mañana · café ☕ 2026 ✓'[:24],'Ünïcödé pàgé nümbér 3 ✓','Évening — 夜のページ ✓ ok','Weekend ☀ Sábado ✓ 2026','Late night ☾ Nöt sleep']
-    pages=[home()]+[page(f'p{i}',names[i],toast_y=[460,700,940,1180,1600][i-1]) for i in range(1,6)]
-    for p in pages:p['containers']+=guides(5)
-    assert all(len(p['containers'])==12 and len(p['name'])<=24 for p in pages)
+    limits=json.loads((HERE/'fixtures/face/pages/valid/limits.json').read_text())
+    for i,p in enumerate(limits['pages']):next(c for c in p['containers'] if c['id']=='toasts')['y']=[460,700,940,1180,1400,1600][i]
     n=0
     for scale in SCALES:
-        for i,p in enumerate(pages):
-            d=doc(copy.deepcopy(pages),windows=[{'page':p['id'],'start':'00:00','end':'23:59','days':ALL}]if i else [])
-            assert canonical(d)<=49152,canonical(d)
+        for i,p in enumerate(limits['pages']):
+            d=copy.deepcopy(limits);d['rules']=copy.deepcopy(RULES)
+            if i:d['rules']['windows']=[{'page':p['id'],'start':'00:00','end':'23:59','days':ALL}]
+            assert 16384<canonical(d)<=49152,canonical(d)
             k=M.Kiosk(browser,port,scale,[M.row('t1','toast',body='Sample toast')],face=(f'r{i+1}',d));k.settle()
             s=state(k);assert s['face']==f'r{i+1}' and s['page']==p['id'],('page shown',scale,p['id'],s)
-            assert s['boxes']==['now','wordmark','weather','footer']or sorted(s['boxes'])==sorted(['wordmark','now','weather','footer']),s
+            want_boxes=sorted(c['id'] for c in p['containers'] if c['apps'][0]['app'] not in ('agent-main','toasts','keep-clear'))
+            assert sorted(s['boxes'])==want_boxes,(s['boxes'],want_boxes)
             assert fits(k),('boxes fit',scale,p['id'])
             want=next(c for c in p['containers'] if c['id']=='toasts');got=lane(k,'.display-toast-lane')
             assert got==[want['x'],want['y'],want['w'],want['h']],('toast lane in this page slot',scale,p['id'],got,want)
             assert not k.errors,k.errors;k.page.close();n+=1
-    print(f'six maximum pages x four scales: {n} renders, each page shown by its window, boxes fit, toast lane per page PASS',flush=True)
+    print(f'six maximum pages (limits.json) x four scales: {n} renders, each page shown by its window, boxes fit, toast lane per page PASS',flush=True)
 
 def fade(browser,port):
     at(datetime(2026,12,21,8,59,52))   # Monday
