@@ -144,7 +144,7 @@ function normalizeFace2(doc,text){
   range(r.sleep,'rules.sleep');
   if(r.windows.length>MAX_WINDOWS)bad('rules.windows');
   r.windows.forEach((w,i)=>{const at=`rules.windows[${i}]`;if(!targets.has(w.page))bad(at+'.page');range(w,at);});
-  if(r.motion.page!==null&&!targets.has(r.motion.page))bad('rules.motion.page');
+  if(r.motion.page!==null&&!pages.some(p=>p.id===r.motion.page))bad('rules.motion.page'); // any page, Home included (spec 8.9)
   return plan(structuredClone(doc),false);
 }
 export const HOME_ID='home';

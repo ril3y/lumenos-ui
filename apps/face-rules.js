@@ -60,7 +60,7 @@ export function stepLatch(latch,presence,holdS=DEFAULT_HOLD_S){
 
 export function activePage(face,localTime,presence,latch=null){
   const ids=pageIds(face),home=ids[0]??HOME,rules=rulesOf(face);
-  const motionPage=rules?.motion?.page&&ids.includes(rules.motion.page)&&rules.motion.page!==home?rules.motion.page:null;
+  const motionPage=rules?.motion?.page&&ids.includes(rules.motion.page)?rules.motion.page:null; // any page, Home included (spec 8.9): why stays 'motion'
   const nextLatch=stepLatch(latch,presence,rules?.motion?.holdS??DEFAULT_HOLD_S);
   const latched=latchActive(nextLatch,presence?.monoS);
   const valid=!!localTime&&localTime.clockValid!==false&&Number.isInteger(localTime.day)&&Number.isInteger(localTime.minute);

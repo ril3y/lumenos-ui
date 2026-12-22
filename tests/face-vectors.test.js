@@ -22,7 +22,7 @@ function patch(doc,ops){
 const refusal=doc=>{try{normalizeFace(doc);}catch(e){assert.ok(e instanceof FaceError,String(e));return {error:e.error,at:e.at};}return null;};
 
 test('every schema-2 refusal vector gives exactly its {error, at}',()=>{
-  const names=list('pages/invalid/');assert.ok(names.length>=72,names.length);
+  const names=list('pages/invalid/');assert.ok(names.length>=71,names.length);
   for(const name of names){
     const v=json('pages/invalid/'+name);
     assert.deepEqual(refusal(patch(json(`pages/valid/${v.base}.json`),v.patch)),v.expect,name);
@@ -33,6 +33,8 @@ test('valid schema-2 documents normalize; warnings as specified; limits is over 
   const three=normalizeFace(json('pages/valid/three-pages.json'));
   assert.deepEqual(three.warnings,[{warning:'keep_clear_crossed',at:'pages[0].containers[2]'}]);
   assert.deepEqual(three.pages.map(p=>p.id),['home','morning','hello']);
+  const home=normalizeFace(json('pages/valid/motion-home.json'));assert.equal(home.face.rules.motion.page,'home'); // spec 8.9: Home may be the motion page
+  assert.deepEqual(home.warnings,three.warnings);
   const limits=json('pages/valid/limits.json'),p=normalizeFace(limits);
   assert.equal(p.pages.length,6);assert.equal(canonicalJSON(limits).length,17711);
   assert.equal(p.pages.reduce((n,x)=>n+x.containers.length,0),60);
@@ -59,5 +61,5 @@ test('every rules vector: identical {page, asleep, why, nextLatch, nextBoundary}
       assert.deepEqual(activePage(face,t,c.presence,c.latch),c.expect,`${file}: ${c.name}`);n++;
     }
   }
-  assert.ok(n>=78,n);
+  assert.ok(n>=88,n);
 });
