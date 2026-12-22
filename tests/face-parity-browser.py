@@ -6,6 +6,9 @@
 A fake clock (Playwright page.clock) pins the time, so the clock, date, forecast days and card lifetimes are
 identical between runs. Pixel diff: share of pixels whose max channel delta exceeds 24, per screenshot."""
 import argparse,json,sys,time
+import re
+# The API4 bridge negotiates schema 2 on both requests (apps/display-bridge.js DISPLAY_URL/FACE_URL).
+DISPLAY_RE=re.compile(r'/api/display(\?schema=2)?$');FACE_RE=re.compile(r'/api/face(\?schema=2)?$')
 from datetime import datetime,timedelta
 from functools import partial
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
@@ -46,7 +49,7 @@ class Kiosk:
             r.fulfill(json=body)
         def face_route(r):
             s.face_requests+=1;r.fulfill(json={'tag':s.face[0],'face':s.face[1]}) if s.face else r.fulfill(status=404,json={'error':'not_found'})
-        s.page.route('**/api/display',display);s.page.route('**/api/face',face_route)
+        s.page.route(DISPLAY_RE,display);s.page.route(FACE_RE,face_route)
         s.elapsed=0;s.page.route('**/state.json?*',lambda r:r.fulfill(json={**s.state,'ts':NOW_S+s.elapsed/1000}))
         s.page.route('**/conditions.json?*',lambda r:r.fulfill(json=conditions(NOW_S)))
         s.page.route('**/brief.json?*',lambda r:r.fulfill(json={'ok':True,'text':brief}))
@@ -197,7 +200,7 @@ def cycle_motion(out,port,browser):
     k.face=('r11',bare);k.run(2000);k.frame['entries']=[row('stage','stage','text','Stage body.')];k.frame['seq']+=1;k.run(2000)
     assert k.page.locator('#stageBar').inner_text().split()==['9:41','72°F'],k.page.locator('#stageBar').inner_text()
     k.frame['entries']=[];k.frame['seq']+=1;k.face=('r9',doc);k.run(2000);assert k.page.locator('[data-box=glance]').count()==1
-    k.page.unroute('**/api/face');k.page.route('**/api/face',lambda r:r.fulfill(status=503,body='down'));k.face=('r10',doc);k.run(3000)
+    k.page.unroute(FACE_RE);k.page.route(FACE_RE,lambda r:r.fulfill(status=503,body='down'));k.face=('r10',doc);k.run(3000)
     assert k.page.locator('[data-box=glance]').count()==1,'last good face kept'
     assert not k.errors,k.errors;k.page.close()
     print('cycle-motion: cycling, presence fades, moved toasts and Main, Stage bar, fallback PASS')

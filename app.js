@@ -39,7 +39,8 @@ const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>
 /* Owner-placed face (apps/face.js): DEFAULT until the image serves one; an invalid face also renders DEFAULT. */
 face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 let savedSettings=null;
-displayBridge=createDisplayBridge({surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},onSettings:(settings)=>{
+displayBridge=createDisplayBridge({surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+  onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
   }

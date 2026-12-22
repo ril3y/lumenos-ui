@@ -24,6 +24,13 @@
 :root[data-face] .screen > .face-box.yield { opacity: 0; visibility: hidden; transition: opacity 300ms linear, visibility 0s linear 300ms; }
 :root[data-face][data-legacy-cards="shown"] .face-app[data-app="wordmark"] { display: none; }
 
+/* Pages (face-pages spec 2): a page change cross-fades the box layer. The leaving page is an inert copy
+   (.face-ghost, no ids or data-box) fading out over --page-ms while the entering boxes fade in; then it is removed. */
+:root[data-face] .screen > .face-box.face-ghost { pointer-events: none; }
+:root[data-face] .screen > .face-box.face-ghost.leaving { opacity: 0; transition: opacity var(--page-ms, 600ms) linear; }
+/* Schedule sleep hides the face boxes only (never awake/quiet): agent cards, toasts and the Stage bar still show. */
+:root[data-face][data-face-asleep] .screen > .face-box { opacity: 0; visibility: hidden; transition: opacity 600ms linear, visibility 0s linear 600ms; }
+
 /* Cycle: the apps share one cell and crossfade on opacity; inactive layers are visibility:hidden. */
 :root[data-face] .screen > .face-box[data-mode="cycle"] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: start; }
 :root[data-face] .face-box[data-mode="cycle"] > .face-app { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: stretch; min-width: 0;
@@ -67,4 +74,4 @@
 .stage-bar > .stage-temp { align-items: flex-end; text-align: right; }
 .stage-bar [hidden] { display: none; }
 /* Stage hides every box (after the mode rules, which it must beat). */
-:root[data-face][data-display-mode="stage"] .screen > .face-box[data-box] { display: none; }
+:root[data-face][data-display-mode="stage"] .screen > .face-box[data-box],:root[data-face][data-display-mode="stage"] .screen > .face-ghost { display: none; }

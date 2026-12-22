@@ -11,7 +11,7 @@ for(const shape of ['expires_in_ms','legacy']){
     const bridge=createDisplayBridge({surface:{apply(){}},interval:1,now:()=>now,monotonic:()=>now,onFace:(doc,tag)=>faces.push({marker:doc?.marker,tag}),fetchImpl:async path=>{
       if(offline)throw Error('synthetic daemon unavailable');
       const face={tag:'p1',face:{marker},...(shape==='legacy'?{}:{expires_in_ms:120000})};
-      return {ok:true,text:async()=>JSON.stringify(path==='/api/face'?face:{display:{schema:1,generation,seq:1,entries:[]},settings:{},face_tag:'p1'})};
+      return {ok:true,text:async()=>JSON.stringify(path.split('?')[0]==='/api/face'?face:{display:{schema:1,generation,seq:1,entries:[]},settings:{},face_tag:'p1'})};
     }});
     try{
       bridge.start();await wait();generation='two';marker='preview-B';await wait();

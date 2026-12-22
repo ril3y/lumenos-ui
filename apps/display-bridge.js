@@ -7,9 +7,15 @@
  * Previews: a p-tag face holds until a local monotonic deadline (expires_in_ms, at most 120 s; a legacy reply
  * without it gets the 120 s cap). At the deadline the bridge restores the last stored (r-tag) face, or DEFAULT,
  * on its own clock even if the daemon is down, and remembers that (generation, tag) as spent: later polls that
- * still carry it neither re-apply nor renew it. */
+ * still carry it neither re-apply nor renew it.
+ * Schema negotiation (face-pages spec 8.1, UI API4): both requests carry ?schema=2, so an API4 platform delivers the
+ * schema-2 face (pages + rules, run here) and its stored tag changes only on writes. An API3 platform ignores the
+ * query (its proxy routes by path) and keeps delivering schema 1: the face layer migrates that to one Home page with
+ * no rules, so the renderer degrades to today's single-page face. A preview is a one-page projection with rules
+ * disabled. onGeneration(generation) reports display.generation after every poll (the motion latch resets on it). */
+export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
-export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},interval=1000,
+export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
   let stopped=false,timer=null,busy=false,frame=null,controller=null,faceBusy=false,faceFailed=null,faceController=null;
   // shown: key of what onFace last applied (undefined before the first frame, null for DEFAULT-by-no-tag).
@@ -41,7 +47,7 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
     if(faceBusy||(faceFailed?.key===key&&now()-faceFailed.at<10000))return;
     faceBusy=true;faceController=new AbortController();const timeout=setTimeout(()=>faceController.abort(),2500);
     try{
-      const response=await fetchImpl('/api/face',{cache:'no-store',credentials:'omit',signal:faceController.signal});
+      const response=await fetchImpl(FACE_URL,{cache:'no-store',credentials:'omit',signal:faceController.signal});
       if(!response.ok)throw Error('Face unavailable');
       const raw=await response.text();if(raw.length>65536||new TextEncoder().encode(raw).length>65536)throw Error('Face too large');
       const value=JSON.parse(raw);if(stopped)return;
@@ -60,14 +66,15 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
     if(stopped||busy)return;busy=true;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),2500);
     expirePreview();
     try{
-      const response=await fetchImpl('/api/display',{headers:{'X-LumenOS-Layout':'regions-v2'},cache:'no-store',credentials:'omit',signal:controller.signal});
+      const response=await fetchImpl(DISPLAY_URL,{headers:{'X-LumenOS-Layout':'regions-v2'},cache:'no-store',credentials:'omit',signal:controller.signal});
       if(!response.ok)throw Error('Display bridge unavailable');
       const raw=await response.text();if(raw.length>1048576)throw Error('Display feed too large');
       const value=JSON.parse(raw);if(stopped)return;
       const previous=frame;frame=value.display;
       try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;
-      onSettings(value.settings,value.revision);onStatus('connected');syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
+      onSettings(value.settings,value.revision);onStatus('connected');
+      onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
     }catch{if(!stopped)onStatus('unavailable');}
     finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,interval);}}
   }

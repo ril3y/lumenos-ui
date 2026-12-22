@@ -5,12 +5,12 @@ const frame={schema:1,generation:'g',seq:1,entries:[]};
 function harness(){
   const state={tag:'r1',face:{schema:1,marker:'one'},faceStatus:200,faceBody:null,requests:[],faces:[],t:0};
   const fetchImpl=async(path)=>{state.requests.push(path);
-    if(path==='/api/face'){const body=state.faceBody??JSON.stringify({tag:state.tag,face:state.face});return {ok:state.faceStatus===200,text:async()=>body};}
+    if(path.split('?')[0]==='/api/face'){const body=state.faceBody??JSON.stringify({tag:state.tag,face:state.face});return {ok:state.faceStatus===200,text:async()=>body};}
     const reply={display:frame,settings:{}};if(state.tag!==undefined)reply.face_tag=state.tag;return {ok:true,text:async()=>JSON.stringify(reply)};};
   const bridge=createDisplayBridge({surface:{apply(){}},fetchImpl,interval:1,now:()=>state.t,onFace:(face,tag)=>state.faces.push([face?.marker??face,tag])});
   return {state,bridge,tick:()=>new Promise(r=>setTimeout(r,15))};
 }
-const faceCalls=s=>s.requests.filter(p=>p==='/api/face').length;
+const faceCalls=s=>s.requests.filter(p=>p.split('?')[0]==='/api/face').length;
 test('fetches /api/face at boot and only when face_tag changes',async()=>{
   const {state,bridge,tick}=harness();bridge.start();await tick();
   assert.deepEqual(state.faces,[['one','r1']]);const n=faceCalls(state);assert.equal(n,1);
@@ -44,7 +44,7 @@ function previewHarness(){
   const s={gen:'g1',tag:'r1',face:{marker:'stored'},expires:undefined,offline:false,faceDelay:null,requests:[],faces:[],t:0,mono:0};
   const fetchImpl=async(path)=>{
     if(s.offline)throw Error('daemon down');s.requests.push(path);
-    if(path==='/api/face'){
+    if(path.split('?')[0]==='/api/face'){
       const reply={tag:s.replyTag??s.tag,face:s.face};if(s.expires!==undefined)reply.expires_in_ms=s.expires;const body=JSON.stringify(reply);
       if(s.faceDelay)await s.faceDelay;return {ok:true,text:async()=>body};
     }
@@ -126,7 +126,7 @@ test('repeated reads of the same p-tag after local expiry neither re-apply nor r
 test('legacy /api/face reply without expires_in_ms (and without tag) still applies',async()=>{
   const s={requests:[],faces:[]};
   const fetchImpl=async(path)=>{s.requests.push(path);
-    return {ok:true,text:async()=>JSON.stringify(path==='/api/face'?{face:{marker:'legacy'}}:{display:{schema:1,generation:'g',seq:1,entries:[]},settings:{},face_tag:'r3'})};};
+    return {ok:true,text:async()=>JSON.stringify(path.split('?')[0]==='/api/face'?{face:{marker:'legacy'}}:{display:{schema:1,generation:'g',seq:1,entries:[]},settings:{},face_tag:'r3'})};};
   const bridge=createDisplayBridge({surface:{apply(){}},fetchImpl,interval:1,onFace:(f,t)=>s.faces.push([f?.marker??f,t])});
   try{bridge.start();await new Promise(r=>setTimeout(r,15));assert.deepEqual(s.faces,[['legacy','r3']]);}finally{bridge.stop();}
 });
@@ -136,4 +136,19 @@ test('a failed fetch while a stored face is shown keeps it (permanent faces are 
     bridge.start();await tick();s.gen='g2';s.offline=true;s.mono=500000;for(let i=0;i<3;i++)await tick();
     assert.deepEqual(s.faces,[['stored','r1']]);
   }finally{bridge.stop();}
+});
+
+/* Schema negotiation (face-pages spec 8.1): API4 asks for schema 2 on both requests; an API3 platform ignores it. */
+test('API4 negotiation: /api/display and /api/face both carry ?schema=2 and nothing else; generation is reported',async()=>{
+  const {s,bridge,tick}=previewHarness();const gens=[];
+  const b2=createDisplayBridge({surface:{apply(){}},interval:1,now:()=>0,monotonic:()=>0,onGeneration:g=>gens.push(g),onFace:()=>{},
+    fetchImpl:async(path,init)=>{s.requests.push([path,init.headers?.['X-LumenOS-Layout']??null]);
+      return {ok:true,text:async()=>JSON.stringify(path.startsWith('/api/face')?{tag:'r1',face:{marker:'x'}}:{display:{schema:1,generation:'g7',seq:1,entries:[]},settings:{},face_tag:'r1'})};}});
+  try{
+    b2.start();await tick();
+    const paths=[...new Set(s.requests.map(r=>r[0]))].sort();
+    assert.deepEqual(paths,['/api/display?schema=2','/api/face?schema=2']);
+    assert.ok(s.requests.filter(r=>r[0].startsWith('/api/display')).every(r=>r[1]==='regions-v2'),'layout header kept');
+    assert.equal(gens[0],'g7');
+  }finally{b2.stop();bridge.stop();}
 });

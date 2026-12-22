@@ -97,7 +97,9 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
       const sensor=sensorSnapshot(record,now()),state=store.snapshot();lastSensors=sensor;
       const quiet=quietHoursActive(state.settings,new Date(now()));
       const presenceStatus=sensor.presenceStatus??null;
-      store.set({sensors:{light:sensor.light,presenceAge:sensor.presenceAge,status:sensor.status,presenceStatus},awake:quiet?false:sensor.awake,quiet,
+      store.set({sensors:{light:sensor.light,presenceAge:sensor.presenceAge,status:sensor.status,presenceStatus,
+        // record time: ts - presenceAge identifies one motion event across polls (face-rules motion latch)
+        ts:sensor.status==='unavailable'?null:record.ts},awake:quiet?false:sensor.awake,quiet,
         scene:sensor.scene??state.scene});
       store.publish("presence",{awake:quiet?false:sensor.awake,age:sensor.presenceAge,status:sensor.status,presenceStatus,quiet});
       store.publish("light",{level:sensor.light,status:sensor.light===null?"unavailable":sensor.status});

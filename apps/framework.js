@@ -1,7 +1,7 @@
 /* Small app lifecycle + observable context. No device, network or storage calls.
  * Apps are trusted same-origin modules, not an isolation/security sandbox.
  */
-const TOPICS = new Set(["presence", "light", "gesture", "settings", "navigation", "display", "face.metrics"]);
+const TOPICS = new Set(["presence", "light", "gesture", "settings", "navigation", "display", "face.metrics", "face.page"]);
 const clone = (value) => structuredClone(value);
 const freeze = (value) => {
   if (value && typeof value === "object") {

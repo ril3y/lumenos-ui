@@ -217,7 +217,7 @@ test('same-origin bridge publishes data and pins dismissal to the observed revis
     requests.push([path,options]);return {ok:true,text:async()=>JSON.stringify({display:frame,settings:{units:'C'},revision:1})};
   }});
   bridge.start();await new Promise(resolve=>setTimeout(resolve,10));await bridge.dismiss('agent','sample');bridge.stop();
-  assert.equal(got.length,1);assert.equal(requests[0][0],'/api/display');
+  assert.equal(got.length,1);assert.equal(requests[0][0],'/api/display?schema=2');
   assert.equal(requests[1][0],'/api/display/dismiss');assert.deepEqual(JSON.parse(requests[1][1].body),{publisher:'agent',id:'sample',revision:3});
   assert.equal(requests[0][1].credentials,'omit');
 });
@@ -354,4 +354,24 @@ test('slot z orders the two lanes (ascending z, ties to array order); no face ke
   assert.deepEqual(zOf(show(laned({main:{x:60,y:440,w:960,h:480,z:5,index:3},toast:{x:60,y:600,w:480,h:120,z:5,index:1},max:3}))),['2','1'],'tie: later in the array paints above');
   assert.deepEqual(zOf(show(laned({main:{x:60,y:440,w:960,h:480,z:5,index:0},toast:{x:60,y:600,w:480,h:120,z:5,index:1},max:3}))),['1','2']);
   assert.deepEqual(zOf(show(laned(null))),['',''],'no face: auto, toast lane after Main in the DOM');
+});
+
+/* Face pages (face-pages spec 2, 8.2): a page change moves Main/toast lanes to the new page's slot rects without
+   clearing content: the foreground is never retired, toasts keep their lane and TTL, and nothing is dismissed. */
+test('page switch: lanes move, foreground and toasts stay with their TTL; newest-foreground retirement unchanged',()=>{
+  let now=0;const dismissed=[];
+  const s=laned(DEFAULT_LANES,{clock:()=>now,onDismiss:(p,id)=>dismissed.push(id)});
+  s.display.show('agent',message('text',{body:'Main'},{id:'main',ttl_s:60}));s.display.show('agent',toast('t1'));s.display.show('agent',toast('t2'));
+  const ttl=()=>Object.fromEntries(s.display.queue.snapshot().map(r=>[r.message.id,r.remaining_ms]));
+  const before=ttl();now=1000;
+  const morning={main:{x:60,y:700,w:960,h:700,z:0,index:0},toast:{x:60,y:1500,w:960,h:240,z:3,index:2},max:3};
+  s.display.setLanes(morning);
+  assert.deepEqual(Object.keys(ttl()).sort(),['main','t1','t2'],'nothing retired by the page change');
+  for(const [id,ms]of Object.entries(ttl()))assert.equal(ms,before[id]-1000,'TTL runs on, not reset: '+id);
+  assert.deepEqual(['--toast-left','--toast-top','--lane-top','--lane-height'].map(k=>s.vars[k]),['60px','1500px','700px','700px']);
+  assert.deepEqual(dismissed,[]);
+  s.display.setLanes(DEFAULT_LANES);now=2000;
+  assert.deepEqual(Object.keys(ttl()).sort(),['main','t1','t2'],'and back again');
+  s.display.show('other',message('text',{body:'Newer'},{id:'newer'}));
+  assert.deepEqual(s.display.queue.snapshot().map(r=>r.message.id).sort(),['newer','t1','t2'],'regions-v2: the newest foreground still retires the previous');
 });

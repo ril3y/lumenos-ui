@@ -1,5 +1,8 @@
 """Regions-v2 in the real kiosk, maximum content at every owner type scale."""
 from functools import partial
+import re
+# The API4 bridge negotiates schema 2 on both requests (apps/display-bridge.js DISPLAY_URL/FACE_URL).
+DISPLAY_RE=re.compile(r'/api/display(\?schema=2)?$');FACE_RE=re.compile(r'/api/face(\?schema=2)?$')
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
 from threading import Thread
@@ -17,7 +20,7 @@ try:
    def api(r):
     headers.append(r.request.headers)
     r.fulfill(json={'display':frame,'settings':{'textScale':scale,'units':'F'},'revision':1})
-   page.route('**/api/display',api)
+   page.route(DISPLAY_RE,api)
    def row(id,placement='card',type='text'):
     content={'body':'W'*8192}if type=='text'else {'columns':['A'*80]*6,'rows':[['W'*256]*6]*20}if type=='table'else {'items':[{'title':'W'*160,'subtitle':'W'*512}for i in range(20)]}if type=='list'else {'text':'W'*512}
     return {'publisher':'agent','revision':1,'remaining_ms':120000,'message':{'schema':1,'id':id,'type':type,'placement':placement,'size':'read','title':'T'*120,'content':content}}
@@ -44,7 +47,7 @@ try:
      out=ROOT/'evidence/regions-v2';out.mkdir(exist_ok=True,parents=True)
      # Capture an independently loaded copy of this exact frame: retain the live
      # transition test above, while avoiding incremental-damage capture artifacts.
-     capture=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--disable-gpu']);shot=capture.new_page(viewport={'width':1080,'height':1920});shot.emulate_media(reduced_motion='reduce');shot.route('**/api/display',api)
+     capture=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--disable-gpu']);shot=capture.new_page(viewport={'width':1080,'height':1920});shot.emulate_media(reduced_motion='reduce');shot.route(DISPLAY_RE,api)
      shot.goto(f'http://127.0.0.1:{server.server_port}/?kiosk=1&input=native')
      expect(shot.locator('.display-window').first).to_have_attribute('data-type',type)
      shot.evaluate('document.fonts.ready');shot.wait_for_timeout(800)

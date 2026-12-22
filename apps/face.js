@@ -8,6 +8,7 @@ import {DEFAULT_FACE} from './face-default.js';
 import {CATALOG} from './face-catalog.js';
 import {initialCycle,step} from './face-cycle.js';
 import {presenceSignal,boxShown,fadeMs} from './face-presence.js';
+import {activePage,latchActive,localClock} from './face-rules.js';
 import {weatherView,forecastView} from './weather.js';
 import {tideView} from './tides.js';
 import {el} from './components.js';
@@ -26,8 +27,19 @@ export function formatDate(d,style='long'){
 }
 const hexRgb=(hex,alpha)=>`rgb(${[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(' ')} / ${alpha})`;
 
+/* Pages (face-pages spec 2 + 8.2/8.3): the face shows one page at a time, chosen by face-rules.js activePage from
+ * the kiosk's own clock (its IANA zone), presence and the motion latch. A page change cross-fades the box layer
+ * (opacity only: motion fades for motion transitions, PAGE_FADE_MS otherwise); the leaving page's cycles stop with
+ * its boxes and the entering page starts at its first app. The Main/toast lanes move to the new page's slot rects
+ * through display.setLanes, which keeps the queue: no foreground is retired and toasts keep their TTL.
+ * Schedule sleep hides the face boxes only ([data-face-asleep]); it never touches awake/quiet, so agent content
+ * still shows and a physically asleep or quiet display is not woken. Evaluated at the next schedule boundary, at
+ * the latch deadline, every RECOVERY_MS, and on presence, generation, clock or zone change. A preview (p-tag)
+ * ignores the rules: it shows its first page until the bridge restores the stored face, which is then evaluated
+ * afresh (its CURRENT scheduled page). */
+export const PAGE_FADE_MS=600,RECOVERY_MS=30000;
 export function createFace({root=document.documentElement,screen,store,display=null,byId=id=>document.getElementById(id),
-  setTimer=(fn,ms)=>setTimeout(fn,ms),clearTimer=id=>clearTimeout(id)}){
+  setTimer=(fn,ms)=>setTimeout(fn,ms),clearTimer=id=>clearTimeout(id),wallNow=()=>Date.now(),monoNow=()=>performance.now(),timeZone=()=>undefined}){
   const tint=el('div',{class:'face-tint',id:'faceTint','aria-hidden':'true',hidden:true});
   const holder=el('div',{class:'face-unplaced',id:'faceUnplaced',hidden:true});
   screen.querySelector('.stars')?.after(tint)??screen.prepend(tint);screen.append(holder);
@@ -35,14 +47,17 @@ export function createFace({root=document.documentElement,screen,store,display=n
   const homes=Object.values(NODES).flat().map(byId).filter(Boolean).map(node=>({node,parent:node.parentNode,next:node.nextSibling,hidden:node.hidden}))
     .sort((a,b)=>a.node.compareDocumentPosition?.(b.node)&4?-1:1);
   let current=null,built=null,server=false,boxes=[],fitKey='',lastContent='',builds=0,geometry={foreground:false,mode:'ambient',main:null},metrics=null;
+  // Page selection: shown {page, asleep, why}; latch from activePage; generation of the daemon/presence source.
+  let shown={page:'home',asleep:false,why:'home'},latch=null,generation=null,timers={boundary:null,latch:null,recovery:null},
+    watch={offset:null,zone:null,presence:null},ghosts=[];
   const mirror=()=>(root.getAttribute('data-layout')||'mirror')==='mirror';
 
   function apply(doc,tag=null){
     let plan,ok=doc!==null&&doc!==undefined;
     if(ok){try{plan=normalizeFace(doc);}catch(error){ok=false;console.warn('[face] invalid face; showing DEFAULT',error.error,error.at);}}
     if(!ok)plan=normalizeFace(DEFAULT_FACE);
-    server=ok&&tag!==null;current={plan,key:JSON.stringify(plan.face),label:(ok?tag:'default')||'default'};
-    layout();return plan;
+    server=ok&&tag!==null;current={plan,key:JSON.stringify(plan.face),label:(ok?tag:'default')||'default',preview:ok&&typeof tag==='string'&&tag[0]==='p'};
+    evaluate(false);return plan;
   }
   /* The face places widgets on the mirror canvas (--u exists only under [data-layout="mirror"]). The immersive
      display style keeps today's header/footer layout: the face parks (widgets home, no boxes, no lanes, no
@@ -51,12 +66,16 @@ export function createFace({root=document.documentElement,screen,store,display=n
     if(!current)return;
     if(!mirror()){park();return;}
     root.setAttribute('data-face',current.label);
-    if(built===current.key)return;
-    built=current.key;build(current.plan);
+    const want=current.key+'#'+shown.page;
+    if(built===want)return;
+    // Same document, another page: cross-fade. A new document (save, preview, restore) or the first build: at once.
+    const fade=built!==null&&built.slice(0,built.lastIndexOf('#'))===current.key?pageFade:0;
+    if(fade)ghost(fade);
+    built=want;build(current.plan.page(shown.page),fade);
   }
   function park(){
     if(built===null&&!root.hasAttribute('data-face'))return;
-    stage(false);for(const b of boxes)for(const t of b.timers.values())clearTimer(t);
+    stage(false);for(const b of boxes)for(const t of b.timers.values())clearTimer(t);clearGhosts();
     for(const h of homes.slice().reverse()){h.parent.insertBefore(h.node,h.next&&h.next.parentNode===h.parent?h.next:null);h.node.hidden=h.hidden;}
     for(const b of boxes)b.node.remove();
     boxes=[];built=null;fitKey='';metrics=null;geometry={foreground:false,mode:'ambient',main:null};
@@ -65,7 +84,7 @@ export function createFace({root=document.documentElement,screen,store,display=n
     display?.setLanes(null);
   }
 
-  function build(plan){
+  function build(plan,fade=0){
     stage(false);for(const b of boxes)for(const t of b.timers.values())clearTimer(t);
     for(const ids of Object.values(NODES))for(const id of ids){const node=byId(id);if(node){holder.append(node);node.hidden=true;}}
     for(const b of boxes)b.node.remove();
@@ -87,10 +106,64 @@ export function createFace({root=document.documentElement,screen,store,display=n
       anchor?anchor.before(node):screen.append(node);
       boxes.push({c,node,layers,shown:null,cycle:initialCycle(),timers:new Map(),yielded:false});
     }
-    applyTheme(plan.theme);
+    applyTheme(current.plan.theme);
     const m=plan.lanes.main;for(const [k,v]of [['--main-x',m.x],['--main-y',m.y],['--main-w',m.w],['--main-h',m.h]])root.style.setProperty(k,String(v));
     display?.setLanes(plan.lanes);
-    syncVisibility(true);fit();const g=geometry;geometry={foreground:false,mode:'ambient',main:null};onGeometry(g);
+    syncVisibility(true);
+    if(fade)for(const b of boxes.filter(x=>x.shown)){   // the entering page fades in over the same duration
+      b.node.classList.remove('shown');void b.node.offsetWidth;b.node.style.setProperty('--fade-ms',fade+'ms');b.node.classList.add('shown');}
+    fit();const g=geometry;geometry={foreground:false,mode:'ambient',main:null};onGeometry(g);
+    store?.publish('face.page',{page:shown.page,asleep:shown.asleep,why:shown.why});
+  }
+  // The leaving page's look stays as an inert copy (no ids, no timers: its cycles stop) that fades out and is removed.
+  function ghost(ms){
+    clearGhosts();const anchor=byId('agentDisplay');
+    for(const b of boxes){
+      if(!b.shown||b.yielded)continue;
+      const g=b.node.cloneNode(true);g.removeAttribute('data-box');g.classList.add('face-ghost');g.setAttribute('aria-hidden','true');
+      for(const n of [g,...g.querySelectorAll('[id]')])n.removeAttribute('id');
+      g.style.setProperty('--page-ms',ms+'ms');anchor?anchor.before(g):screen.append(g);void g.offsetWidth;g.classList.add('leaving');
+      ghosts.push({node:g,timer:setTimer(()=>{g.remove();ghosts=ghosts.filter(x=>x.node!==g);},ms+50)});
+    }
+  }
+  function clearGhosts(){for(const g of ghosts){clearTimer(g.timer);g.node.remove();}ghosts=[];}
+
+  /* Page selection. */
+  let pageFade=0;
+  function presenceInput(){
+    const sensors=store?.snapshot().sensors,mono=monoNow(),wall=wallNow();
+    const known=presenceSignal(sensors,Infinity)!=='unknown';
+    // The event's wall time (record ts - age) is the same on every poll of the same event; mapped to monotonic now.
+    const event=known&&Number.isFinite(sensors.ts)?mono-(wall-(sensors.ts-sensors.presenceAge)*1000):null;
+    return {signal:known&&Number.isFinite(event)?'present':'unknown',eventMs:known&&Number.isFinite(event)?event:null,nowMs:mono,generation};
+  }
+  function evaluate(animate=true){
+    if(!current)return;
+    const clock=localClock(wallNow(),timeZone()),presence=presenceInput();
+    watch={offset:wallNow()-monoNow(),zone:clock.zone,presence:presence.eventMs===null?'unknown':Math.round(presence.eventMs/1000)+'|'+generation};
+    const face=current.preview?{schema:2,pages:current.plan.face.pages.slice(0,1),rules:null}:current.plan.face;
+    const r=activePage(face,clock,presence,latch);latch=r.nextLatch;
+    const motion=current.plan.rules?.motion,before=shown;
+    shown={page:r.page,asleep:r.asleep,why:r.why};
+    pageFade=!animate?0:shown.why==='motion'&&before.why!=='motion'?motion.fadeInMs:before.why==='motion'&&shown.why!=='motion'?motion.fadeOutMs:PAGE_FADE_MS;
+    if(before.asleep&&!shown.asleep)for(const b of boxes)b.node.style.setProperty('--fade-ms',PAGE_FADE_MS+'ms');   // wake fades in
+    root.toggleAttribute('data-face-asleep',shown.asleep);root.setAttribute('data-face-page',shown.page);root.setAttribute('data-face-why',shown.why);
+    layout();
+    if(before.page===shown.page&&before.asleep!==shown.asleep)store?.publish('face.page',{...shown});
+    schedule(r,presence.nowMs);
+  }
+  function schedule(r,mono){
+    for(const k of Object.keys(timers)){clearTimer(timers[k]);timers[k]=null;}
+    if(r.nextBoundary!==null)timers.boundary=setTimer(()=>evaluate(),Math.max(0,r.nextBoundary*60000-wallNow()%60000)+50);
+    if(latchActive(r.nextLatch,mono))timers.latch=setTimer(()=>evaluate(),Math.max(0,r.nextLatch.deadlineMs-mono)+50);
+    timers.recovery=setTimer(()=>evaluate(),RECOVERY_MS);
+  }
+  /** Re-evaluate when the wall clock stepped against the monotonic clock, the zone changed, or presence moved. */
+  function watchInputs(){
+    if(!current)return;
+    const p=presenceInput(),key=p.eventMs===null?'unknown':Math.round(p.eventMs/1000)+'|'+generation;
+    const zone=localClock(wallNow(),timeZone()).zone;
+    if(Math.abs(wallNow()-monoNow()-watch.offset)>2000||zone!==watch.zone||key!==watch.presence)evaluate();
   }
 
   function applyTheme(t){
@@ -101,7 +174,7 @@ export function createFace({root=document.documentElement,screen,store,display=n
     else{root.style.removeProperty('--face-tint');tint.hidden=true;}
   }
 
-  const appOf=name=>current?.plan.boxes.flatMap(b=>b.apps).find(a=>a.app===name)??null;
+  const appOf=name=>current?.plan.page(shown.page).boxes.flatMap(b=>b.apps).find(a=>a.app===name)??null;
   const scale=()=>{const s=Number(root.getAttribute('data-text-scale'));return CATALOG.scales.includes(s)?s:1;};
   const visible=e=>e.getClientRects().length>0;
   const fits=(box)=>{const r=box.getBoundingClientRect();
@@ -176,12 +249,13 @@ export function createFace({root=document.documentElement,screen,store,display=n
   }
 
   function tick(now=new Date()){
+    watchInputs();
     if(built===null)return;
     syncVisibility();
     const state=store?.snapshot()??{awake:true,quiet:false},stage=geometry.mode==='stage'&&geometry.foreground;
     for(const b of boxes){
       if(b.c.mode!=='cycle')continue;
-      const paused=!state.awake||state.quiet?'sleep':stage||b.yielded||!b.shown?'hold':false;
+      const paused=!state.awake||state.quiet||shown.asleep?'sleep':stage||b.yielded||!b.shown?'hold':false;
       const next=step(b.cycle,now.getTime(),available(b),paused,b.c.cycle.dwellS);
       if(next.index!==b.cycle.index||b.layers.every(l=>!l.classList.contains('on')&&!l.classList.contains('off')))showLayer(b,next.index);
       b.cycle=next;
@@ -218,6 +292,12 @@ export function createFace({root=document.documentElement,screen,store,display=n
 
   return {
     apply,fit,tick,onGeometry,layout,
+    /** The daemon generation (display.generation) or presence source changed: the motion latch resets. */
+    setGeneration(value){const g=value==null?null:String(value);if(g===generation)return;generation=g;latch=null;evaluate();},
+    /** What the face shows now: {page, asleep, why} (a future renderer heartbeat reports this). */
+    get page(){return {...shown};},
+    /** Re-evaluate the page now (clock/zone change notification, tests). */
+    evaluate:()=>evaluate(),
     /** Re-measure (fonts loaded, viewport resized). */
     refit(){fitKey='';return fit(lastContent);},
     /** The active plan; null while parked for the immersive layout (app.js then runs the legacy footer fit). */
