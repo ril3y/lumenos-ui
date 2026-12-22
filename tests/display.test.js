@@ -375,3 +375,25 @@ test('page switch: lanes move, foreground and toasts stay with their TTL; newest
   s.display.show('other',message('text',{body:'Newer'},{id:'newer'}));
   assert.deepEqual(s.display.queue.snapshot().map(r=>r.message.id).sort(),['newer','t1','t2'],'regions-v2: the newest foreground still retires the previous');
 });
+
+/* Coordinator decision (face pages): a page change never dismisses. When the entering page's toast slot holds fewer
+   toasts (smaller opts.max or a shorter rect) the overflow is hidden, still queued with its TTL running, and comes
+   back when capacity returns or a visible toast goes; only arrivals retire toasts for capacity. */
+test('page switch to a smaller toast slot hides overflow toasts (queued, TTL running) and never dismisses',()=>{
+  let now=0;const dismissed=[];
+  const s=laned(DEFAULT_LANES,{clock:()=>now,onDismiss:(p,id)=>dismissed.push(id)});
+  const shown=()=>s.root.children[1].children.length,queued=()=>s.display.queue.snapshot().map(r=>r.message.id);
+  for(const id of ['t1','t2','t3'])s.display.show('agent',toast(id));
+  assert.equal(shown(),3);const ttl=()=>Object.fromEntries(s.display.queue.snapshot().map(r=>[r.message.id,r.remaining_ms]));const before=ttl();
+  now=500;s.display.setLanes({...DEFAULT_LANES,max:1});
+  assert.deepEqual(queued(),['t1','t2','t3'],'all still queued');assert.equal(shown(),1,'only one fits');assert.deepEqual(dismissed,[]);
+  for(const [id,ms]of Object.entries(ttl()))assert.equal(ms,before[id]-500,'TTL runs on while hidden: '+id);
+  s.display.setLanes({...DEFAULT_LANES,toast:{x:470,y:460,w:550,h:120}});
+  assert.equal(shown(),1,'a shorter slot: overflow hidden too');assert.deepEqual(queued(),['t1','t2','t3']);assert.deepEqual(dismissed,[]);
+  s.display.setLanes(DEFAULT_LANES);assert.equal(shown(),3,'capacity returns: hidden toasts come back');
+  s.display.setLanes({...DEFAULT_LANES,max:1});assert.equal(shown(),1);
+  s.display.clear('agent','t3');assert.equal(shown(),1,'the visible one went: a hidden one is revealed');assert.deepEqual(queued(),['t1','t2']);
+  s.display.show('agent',toast('t4'));
+  assert.deepEqual(dismissed,['t1'],'an arrival still retires the oldest for capacity, one per arrival');
+  assert.deepEqual(queued(),['t2','t4']);assert.equal(shown(),1);
+});

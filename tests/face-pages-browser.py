@@ -11,7 +11,9 @@
 
   6. motion page: present fades it in over fadeInMs, the hold outlasts an unknown sensor, fadeOutMs back to Home.
 
-  python3 tests/face-pages-browser.py [six|fade|sleep|preview|api3|motion]"""
+  7. a page with a smaller toast slot hides overflow toasts without dismissing them.
+
+  python3 tests/face-pages-browser.py [six|fade|sleep|preview|api3|motion|overflow]"""
 import copy,importlib.util,json,sys
 from datetime import datetime
 from pathlib import Path
@@ -171,6 +173,24 @@ def motion(browser,port):
     assert not k.errors,k.errors;k.page.close()
     print('motion page: fade in 0.8 s on presence, one 10 s hold through unknown, fade out 1.5 s to Home PASS',flush=True)
 
+def overflow(browser,port):
+    """A page whose toast slot holds fewer toasts hides the overflow (still queued, TTL running) and dismisses nothing;
+    the hidden toasts come back when the page with room returns."""
+    at(datetime(2026,12,21,8,59,52))
+    small=page('small','Small',toast_y=1196);next(c for c in small['containers'] if c['id']=='toasts')['apps'][0]['opts']['max']=1
+    d=doc([home(),small],windows=[{'page':'small','start':'09:00','end':'09:01','days':[1]}])
+    k=M.Kiosk(browser,port,1,[M.row(f't{i}','toast',body=f'Toast {i}') for i in (1,2,3)],face=('r1',d));dismiss=[]
+    k.page.on('request',lambda r:dismiss.append(r.url) if '/api/display/dismiss' in r.url else None)
+    count=lambda:k.page.locator('.display-window[data-window-placement=toast]').count()
+    k.run(3000);assert state(k)['page']=='home' and count()==3,(state(k),count())
+    k.run(6000);assert state(k)['page']=='small' and local(k)[1]==540,(state(k),local(k))
+    assert count()==1,('overflow hidden on the small page',count())
+    k.run(60000,step=1000);assert state(k)['page']=='home' and local(k)[1]==541,(state(k),local(k))
+    assert count()==3,('hidden toasts come back with room',count())
+    assert dismiss==[],('a page change never dismisses',dismiss)
+    assert not k.errors,k.errors;k.page.close()
+    print('toast overflow on a smaller page: hidden not dismissed, back with room PASS',flush=True)
+
 def api3(browser,port):
     """An API3 platform: its proxy routes by path, so the ?schema=2 query is ignored and schema 1 arrives."""
     at(datetime(2026,12,21,9,41,0))
@@ -189,7 +209,7 @@ if __name__=='__main__':
     try:
         with sync_playwright()as p:
             browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-            for name,fn in [('api3',api3),('motion',motion),('fade',fade),('sleep',sleep),('preview',preview),('six',six)]:
+            for name,fn in [('api3',api3),('motion',motion),('overflow',overflow),('fade',fade),('sleep',sleep),('preview',preview),('six',six)]:
                 if only in (None,name):fn(browser,server.server_port)
             browser.close()
     finally:server.shutdown();server.server_close()

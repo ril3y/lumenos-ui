@@ -11,6 +11,10 @@ export const CARD_MIN={0.85:300,1:340,1.25:400,1.5:460};
 export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},lanes=null,onGeometry=()=>{}}){
   const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'}),toasts=el('div',{class:'display-toast-lane'});
   let scale=1,allowed=true,disposed=false,selected=null,context={};
+  // Toast keys already laid out once. Only arrivals may retire toasts for lane capacity: when the lane shrinks
+  // under existing toasts (a face page change, a text-scale step) the overflow is hidden, still queued with its TTL
+  // running, and comes back when capacity returns or a visible toast expires (face-pages spec 8.2).
+  let seenToasts=new Set();
   host.classList.add('display-surface');host.replaceChildren(lane,toasts);host.hidden=true;
   function geometry(){
     const width=globalThis.innerWidth||1080,height=globalThis.innerHeight||1920;
@@ -70,18 +74,22 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
       return;
     }
     const g=geometry(),notices=rows.filter(r=>r.message.placement==='toast');
+    let arrivals=notices.filter(r=>!seenToasts.has(r.key)).length;const hidden=new Set();
+    const shed=()=>{const oldest=notices.slice().sort((a,b)=>a.order-b.order)[0];notices.splice(notices.indexOf(oldest),1);
+      if(arrivals>0){arrivals--;drop(oldest);}else hidden.add(oldest.key);};
     const baseTop=mode==='stage'?(g.height>=1400?200:Math.floor(g.height*.16)):g.top;
     const bottom=mode==='stage'?g.height-g.margin:g.top+g.budget;
     const zoom=g.toast?g.u:g.laneWidth/960,toastTop=g.toast?g.toast.y:g.top+20*zoom;let noticeHeight=notices.length?(g.width>=900&&g.height>=1400?240:Math.min(g.budget*(foreground?0.4:1),Math.max(240*zoom,260*scale))):0;
     // The brief reserves a fixed top-right lane. At larger text sizes fewer
     // notices fit: retire oldest, never shrink type or overflow the lane.
     if(g.toast)noticeHeight=notices.length?g.toast.h:0;
-    while(g.toast&&notices.length>g.max){const oldest=notices.slice().sort((a,b)=>a.order-b.order)[0];notices.splice(notices.indexOf(oldest),1);drop(oldest);}
+    while(g.toast&&notices.length>g.max)shed();
     const minimumToast=8+36*scale*1.4;
     while(notices.length>1&&notices.length*minimumToast+(notices.length-1)*8>noticeHeight){
-      const oldest=notices.slice().sort((a,b)=>a.order-b.order)[0];notices.splice(notices.indexOf(oldest),1);drop(oldest);
+      shed();
     }
-    rows=queue.snapshot();
+    rows=queue.snapshot().filter(r=>!hidden.has(r.key));
+    seenToasts=new Set(queue.snapshot().filter(r=>r.message.placement==='toast').map(r=>r.key));
     let top=notices.length?toastTop+noticeHeight+24*zoom:baseTop,foregroundHeight=bottom-top;
     let laneLeft=g.margin,laneWidth=g.laneWidth;
     if(g.toast){const base=mode==='stage'?g.stage:g.main,shown=notices.length?mainLane(base,g.toast,g.u):base;top=shown.y;foregroundHeight=shown.h;laneLeft=shown.x;laneWidth=shown.w;}
