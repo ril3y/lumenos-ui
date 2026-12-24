@@ -45,7 +45,7 @@
 @keyframes voice-in { from { transform:translateY(calc(40 * var(--vu))); filter:blur(calc(6 * var(--vu))); } to { transform:none; filter:none; } }
 @keyframes voice-swap { from { transform:translateY(calc(16 * var(--vu))); opacity:.35; } to { transform:none; opacity:1; } }
 
-.voice-title { margin:0; font-size:calc(64 * var(--vu) * var(--vs)); font-weight:500; line-height:1.1; letter-spacing:-.02em;
+.voice-title { margin:0; font-size:calc(64 * var(--vu) * var(--vs)); font-weight:500; line-height:1.2; letter-spacing:-.02em; padding-bottom:.04em;
   text-wrap:balance; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .voice-hint { margin:0; font-size:calc(36 * var(--vu) * var(--vs)); font-weight:500; line-height:1.3; color:var(--v-soft); }
 .voice-transcript { margin:0; max-width:calc(840 * var(--vu)); font-size:calc(48 * var(--vu) * var(--vs)); font-weight:500; line-height:1.25;
@@ -57,7 +57,7 @@
 /* Level bars: driven per frame by voice-level.js (transform only). */
 .voice-meter { display:flex; align-items:center; gap:calc(18 * var(--vu)); height:calc(144 * var(--vu)); }
 .voice-meter i { display:block; width:calc(18 * var(--vu)); height:100%; border-radius:calc(9 * var(--vu)); background:var(--v-ink);
-  transform:scaleY(.06); transform-origin:50% 50%; will-change:transform; }
+  transform:scaleY(.125); transform-origin:50% 50%; will-change:transform; }
 
 /* Thinking dots: three accent dots that breathe in turn. Only while the thinking modal is open. */
 .voice-dots { display:flex; gap:calc(28 * var(--vu)); height:calc(144 * var(--vu)); align-items:center; }

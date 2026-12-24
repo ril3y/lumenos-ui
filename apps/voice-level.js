@@ -6,7 +6,7 @@
  *   - each bar eases toward its target (fast attack, slower release), quantized to 1/32, and frame() returns null
  *     when nothing visible changed, so the overlay writes the DOM at most once a frame and stops its loop at rest.
  * Pure apart from the timestamps it is given. */
-export const BARS=7,FLOOR=0.06;
+export const BARS=7,FLOOR=0.125;   // 18/144: at rest each bar is a round dot
 const ATTACK_MS=50,RELEASE_MS=220,QUANT=32;
 // Centre-weighted: a single loud syllable reads as a peak, not a wall.
 const WEIGHT=[0.55,0.75,0.9,1,0.9,0.75,0.55];

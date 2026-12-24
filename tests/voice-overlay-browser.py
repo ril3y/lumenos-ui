@@ -1,0 +1,93 @@
+"""Voice overlay in the real kiosk (mirror-notes/voice-first-class-contract.md sections 1 and 3). Local fixtures only.
+
+  1. every state at 1080x1920 (armed glyph, wake, listening with speech, thinking with transcript, error, recording
+     over an agent card, asleep): screenshots, plus geometry: the modal sits in the middle field (y 440-1440), the
+     glyph in the bottom safe margin, and both paint above the agent card and toasts.
+  2. ACK: after a state change the kiosk POSTs {indicator_seq, voice_seq, visible:true} for exactly that seq; the
+     heartbeat keeps coming (<=1 s apart) while active; an older image (no voice fields) sends no ACKs.
+  3. error closes by itself after 4 s; answered closes at once.
+
+  python3 tests/voice-overlay-browser.py [OUTDIR]"""
+import importlib.util,json,sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+HERE=Path(__file__).resolve().parent
+spec=importlib.util.spec_from_file_location('face_browser',HERE/'face-parity-browser.py');M=importlib.util.module_from_spec(spec);spec.loader.exec_module(M)
+OUT=Path(sys.argv[1]) if len(sys.argv)>1 else Path('/tmp/claude-1000/s/242846329742/scratchpad/voice-overlay')
+RID='0123456789abcdef'
+def kiosk(browser,port,scale=1,entries=(),state=None):
+    k=M.Kiosk(browser,port,scale,entries,state=state);k.acks=[]
+    def ack(r):
+        k.acks.append({**json.loads(r.request.post_data),'at':k.elapsed});r.fulfill(json={'ok':True})
+    k.page.route('**/api/display/ack',ack);return k
+def feed(k,kind,iseq,vstate=None,vseq=0,**v):
+    k.extra={'indicator':{'kind':kind,'seq':iseq},'voice':None if vstate is None else {'state':vstate,'request_id':RID,'seq':vseq,'text':'','level':None,**v}}
+def box(k,q):
+    b=k.page.locator(q).bounding_box();return b and [round(b['x']),round(b['y']),round(b['width']),round(b['height'])]
+def on_top(k,q):
+    """The element at the centre of q's box is q (or inside it): nothing paints over it."""
+    # The layer is pointer-events:none (hit testing skips it), so lift that for the probe only.
+    return k.page.evaluate("""q=>{const L=document.getElementById('voiceLayer'),e=document.querySelector(q),b=e.getBoundingClientRect();
+      const all=[L,...L.querySelectorAll('*')];all.forEach(n=>n.style.pointerEvents='auto');
+      const hit=document.elementsFromPoint(b.x+b.width/2,b.y+b.height/2);all.forEach(n=>n.style.pointerEvents='');
+      return hit.length>0&&(e.contains(hit[0])||hit[0]===e)}""",q)
+def shot(k,name):k.page.screenshot(path=str(OUT/f'{name}.png'),animations='disabled');print('  ',OUT/f'{name}.png',flush=True)
+
+def states(browser,port):
+    k=kiosk(browser,port);k.settle()
+    feed(k,'mic-listening',1);k.run(1500);shot(k,'01-armed-glyph')
+    g=box(k,'.voice-glyph');assert g and g[1]>=1860 and g[1]+g[3]<=1920 and abs(g[0]+g[2]/2-540)<=1,('glyph in the bottom margin',g)
+    assert k.page.locator('.voice-modal').is_hidden()
+    feed(k,'mic-recording',2,'wake',1);k.run(750);shot(k,'02-wake')
+    m=box(k,'.voice-modal');assert m[1]>=440 and m[1]+m[3]<=1440 and m[0]==60 and m[2]==960,('modal in the middle field',m)
+    assert k.page.locator('.voice-hint').inner_text()=='Say your request'
+    for i,lv in enumerate([.3,.7,.95,.5,.8,.4]):feed(k,'mic-recording',2,'listening',2+i,level=lv);k.run(250)
+    shot(k,'03-listening-speech');assert k.page.locator('.voice-hint').is_hidden(),'hint gives way once speech is heard'
+    scales=k.page.evaluate("[...document.querySelectorAll('.voice-meter i')].map(i=>i.style.transform)");assert len(set(scales))>2,scales
+    feed(k,'mic-listening',3,'thinking',9,text='What is on my calendar this afternoon, and do I need an umbrella?');k.run(750);shot(k,'04-thinking')
+    assert k.page.locator('.voice-title').inner_text()=='Hermes is thinking'
+    assert 'You said' in k.page.locator('.voice-transcript').inner_text()
+    feed(k,'mic-listening',3,'error',10,text="Hermes didn't answer");k.run(750);shot(k,'05-error')
+    assert k.page.locator('.voice-modal').is_visible();k.run(4250);assert k.page.locator('.voice-modal').is_hidden(),'error closes by itself after 4 s'
+    feed(k,'mic-listening',3,'answered',11);k.run(500);assert k.page.locator('.voice-modal').is_hidden()
+    assert not k.errors,k.errors;k.page.close()
+    print('states, geometry, speech hint, meter, thinking, error auto-close PASS',flush=True)
+
+def over_cards(browser,port):
+    entries=[M.row('card','card','text','Your answer arrives here as a normal agent card in the agents area.'),M.row('t1','toast',body='A toast that must not cover the mic')]
+    for scale in (1,1.5):
+        k=kiosk(browser,port,scale,entries);k.settle()
+        feed(k,'mic-recording',1,'thinking',1,text='Turn on the porch lights');k.run(1000)
+        shot(k,f'06-thinking-over-card-{scale}')
+        assert on_top(k,'.voice-glyph') and on_top(k,'.voice-title'),'voice paints above agent content'
+        feed(k,'mic-listening',2,'answered',2);k.run(1000);shot(k,f'07-answered-card-{scale}')
+        assert k.page.locator('.voice-modal').is_hidden() and k.page.locator('.display-window').count()==2
+        assert on_top(k,'.voice-glyph');assert not k.errors,k.errors;k.page.close()
+    k=kiosk(browser,port,1,state={'awake':False});k.settle();feed(k,'mic-listening',1);k.run(1500);shot(k,'08-asleep-glyph')
+    assert k.page.locator('.voice-glyph').is_visible() and on_top(k,'.voice-glyph'),'the sleep fade never hides the glyph'
+    assert not k.errors,k.errors;k.page.close()
+    print('above cards/toasts at 1 and 1.5, answered leaves the card, asleep keeps the glyph PASS',flush=True)
+
+def acks(browser,port):
+    k=kiosk(browser,port);k.settle();assert k.acks==[],('older image: no voice fields, no ACK traffic',k.acks)
+    feed(k,'mic-listening',7);k.run(2000);first=[a for a in k.acks if a['indicator_seq']==7]
+    assert first and first[0]['visible'] is True and first[0]['voice_seq'] is None,k.acks
+    feed(k,'mic-recording',8,'wake',3);start=k.elapsed;k.run(1000)
+    wake=[a for a in k.acks if a['voice_seq']==3];assert wake and wake[0]['indicator_seq']==8 and wake[0]['visible'],k.acks
+    assert wake[0]['at']-start<=750,('wake drawn and ACKed well inside control 1.5 s wait',wake[0]['at']-start)
+    k.run(4000);beats=[a['at'] for a in k.acks if a['voice_seq']==3]
+    assert len(beats)>=4 and all(b-a<=1000 for a,b in zip(beats,beats[1:])),('<=1 s heartbeat while active',beats)
+    assert not k.errors,k.errors;k.page.close()
+    print('ACK after paint for the exact seq, wake ACK within',wake[0]['at']-start,'ms, 1 s heartbeat PASS',flush=True)
+
+if __name__=='__main__':
+    OUT.mkdir(parents=True,exist_ok=True);server=M.serve()
+    try:
+        with sync_playwright()as p:
+            browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+            only=sys.argv[2] if len(sys.argv)>2 else None
+            for fn in (states,over_cards,acks):
+                if only in (None,fn.__name__):fn(browser,server.server_port)
+            browser.close()
+    finally:server.shutdown();server.server_close()
+    print('voice overlay PASS')
