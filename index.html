@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="apps/display.css">
 <link rel="stylesheet" href="apps/idle.css">
 <link rel="stylesheet" href="apps/face.css">
+<link rel="stylesheet" href="apps/voice.css">
 </head>
 <body>
 <!-- Portrait mirror display. Layers back-to-front:
@@ -82,6 +83,9 @@
 
   <div class="chip" id="chip">starting…</div>
 </section>
+
+<!-- Voice (platform-drawn, above everything, outside .screen so the sleep fade never hides the mic glyph) -->
+<div id="voiceLayer"></div>
 
 <script type="module" src="app.js"></script>
 <script src="gestures.js"></script>

@@ -17,6 +17,9 @@ import {Icon, el} from "./apps/components.js";
 import {renderMarkdown, liveCards} from "./apps/markdown.js";
 import {forecastView} from "./apps/weather.js";
 import {createFace,formatTime,formatDate} from "./apps/face.js";
+import {createVoiceOverlay} from "./apps/voice-overlay.js";
+import {createAckReporter} from "./apps/voice-ack.js";
+import {postVoiceAck} from "./apps/voice-transport.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -38,8 +41,15 @@ let face=null;
 const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>displayBridge?.dismiss(publisher,id),onGeometry:(g)=>face?.onGeometry(g)});
 /* Owner-placed face (apps/face.js): DEFAULT until the image serves one; an invalid face also renders DEFAULT. */
 face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
+/* Voice (mirror-notes/voice-first-class-contract.md 1, 3): mic glyph + voice modal, ACKed after the paint. */
+const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected});
+const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
+document.addEventListener('visibilitychange',()=>voiceAck.visibility());
+// Feed cadence: 200 ms while the meter is live, 500 ms while thinking or armed (a wake must be drawn well inside
+// control's 1.5 s ACK wait), 1 s otherwise (unchanged).
+const VOICE_POLL={listening:200,thinking:500,armed:500};
 let savedSettings=null;
-displayBridge=createDisplayBridge({surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+displayBridge=createDisplayBridge({interval:()=>VOICE_POLL[voice.activity()]??1000,onVoice:(feed)=>voice.apply(feed),surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();

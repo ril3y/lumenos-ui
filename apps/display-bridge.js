@@ -12,10 +12,12 @@
  * schema-2 face (pages + rules, run here) and its stored tag changes only on writes. An API3 platform ignores the
  * query (its proxy routes by path) and keeps delivering schema 1: the face layer migrates that to one Home page with
  * no rules, so the renderer degrades to today's single-page face. A preview is a one-page projection with rules
- * disabled. onGeneration(generation) reports display.generation after every poll (the motion latch resets on it). */
+ * disabled. onGeneration(generation) reports display.generation after every poll (the motion latch resets on it).
+ * onVoice({indicator, voice}) reports the voice fields of every good poll. interval may be a function (ms), read
+ * before each wait: the kiosk polls faster while a voice state is open. */
 export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
-export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},interval=1000,
+export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
   let stopped=false,timer=null,busy=false,frame=null,controller=null,faceBusy=false,faceFailed=null,faceController=null;
   // shown: key of what onFace last applied (undefined before the first frame, null for DEFAULT-by-no-tag).
@@ -70,13 +72,18 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       if(!response.ok)throw Error('Display bridge unavailable');
       const raw=await response.text();if(raw.length>1048576)throw Error('Display feed too large');
       const value=JSON.parse(raw);if(stopped)return;
+      // Voice (contract section 3): indicator/voice ride the same feed. Delivered before the cards so a bad card
+      // frame can never hold back the mic glyph. Top level, or inside display for a control that nests them.
+      const nest=value.display&&typeof value.display==='object'?value.display:{};
+      try{onVoice({indicator:value.indicator??nest.indicator??null,voice:value.voice??nest.voice??null,
+        present:['indicator','voice'].some(k=>k in value||k in nest)});}catch{}
       const previous=frame;frame=value.display;
       try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;
       onSettings(value.settings,value.revision);onStatus('connected');
       onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
     }catch{if(!stopped)onStatus('unavailable');}
-    finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,interval);}}
+    finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,typeof interval==='function'?interval():interval);}}
   }
   return {
     start(){if(stopped)return;poll();},

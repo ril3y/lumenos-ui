@@ -1,0 +1,74 @@
+/* Voice overlay (apps/voice-overlay.js). Platform-drawn: above every agent card, toast and the Stage bar, outside
+   .screen so the sleep fade never hides the mic glyph. Geometry in canvas pixels (--vu = one pixel of 1080×1920),
+   type from the brief's ladder (title 64 / glance 48 / read 36 / meta 28, times the owner's text scale).
+   Black is mirror: the modal is type on black, its black panel only occludes what sits behind it, and its
+   edges dissolve so it never reads as a box on the glass. */
+.voice-layer { position:fixed; inset:0; z-index:1000; pointer-events:none; }
+.voice-canvas {
+  --vu: calc(min(100vw, 56.25vh) / 1080); --vs: var(--text-scale, 1);
+  --v-ink: var(--face-ink, #f4f2ee); --v-soft: var(--face-soft, #a9a6a0); --v-accent: var(--face-accent, #c1f3e2);
+  position:absolute; left:50%; top:50%; width:calc(1080 * var(--vu)); height:calc(1920 * var(--vu)); transform:translate(-50%, -50%);
+  font-family:"Manrope", system-ui, sans-serif; color:var(--v-ink); -webkit-font-smoothing:antialiased;
+}
+.voice-layer [hidden] { display:none !important; }
+
+/* ── Mic glyph: centred in the bottom safe margin (y 1860–1920), clear of the face gap and the bands ── */
+.voice-glyph {
+  position:absolute; left:50%; bottom:calc(8 * var(--vu)); transform:translateX(-50%);
+  display:flex; align-items:center; gap:calc(12 * var(--vu)); padding:calc(5 * var(--vu)) calc(18 * var(--vu));
+  border-radius:calc(20 * var(--vu)); color:var(--v-soft); white-space:nowrap;
+  font-size:calc(28 * var(--vu) * var(--vs)); font-weight:500; line-height:1; letter-spacing:.01em;
+}
+.voice-glyph svg { width:calc(30 * var(--vu)); height:calc(30 * var(--vu)); flex:none; }
+/* Recording: the mic itself lights (filled, accent), a full hairline ring, label in ink. Shape changes too, so
+   colour is never the only signal. */
+.voice-glyph[data-kind="mic-recording"] { color:var(--v-ink); box-shadow:inset 0 0 0 calc(2 * var(--vu)) var(--v-accent); background:#000; }
+.voice-glyph[data-kind="mic-recording"] svg { color:var(--v-accent); }
+.voice-glyph[data-kind="mic-recording"] .voice-mic-body { fill:currentColor; }
+
+/* ── Voice modal: the middle field (y 440–1440), centred on y 940 ── */
+.voice-modal {
+  position:absolute; left:calc(60 * var(--vu)); width:calc(960 * var(--vu)); top:calc(940 * var(--vu));
+  min-height:calc(560 * var(--vu)); transform:translateY(-50%);
+  display:flex; align-items:center; justify-content:center; padding:calc(72 * var(--vu)) calc(48 * var(--vu));
+  background:#000;
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 calc(64 * var(--vu)), #000 calc(100% - 64 * var(--vu)), transparent 100%);
+          mask-image:linear-gradient(to bottom, transparent 0, #000 calc(64 * var(--vu)), #000 calc(100% - 64 * var(--vu)), transparent 100%);
+  transition:opacity 240ms cubic-bezier(.4, 0, 1, 1);
+}
+.voice-body { display:flex; flex-direction:column; align-items:center; text-align:center; gap:calc(32 * var(--vu)); max-width:100%; }
+/* The first painted frame is already fully opaque (the renderer ACK means "drawn"): entrance is position and
+   focus only, an exponential ease-out. */
+.voice-modal[data-enter] .voice-body { animation:voice-in 520ms cubic-bezier(.16, 1, .3, 1) both; }
+.voice-body.voice-swap > :not([hidden]) { animation:voice-swap 360ms cubic-bezier(.16, 1, .3, 1) both; }
+.voice-modal[data-leaving] { opacity:0; }
+@keyframes voice-in { from { transform:translateY(calc(40 * var(--vu))); filter:blur(calc(6 * var(--vu))); } to { transform:none; filter:none; } }
+@keyframes voice-swap { from { transform:translateY(calc(16 * var(--vu))); opacity:.35; } to { transform:none; opacity:1; } }
+
+.voice-title { margin:0; font-size:calc(64 * var(--vu) * var(--vs)); font-weight:500; line-height:1.1; letter-spacing:-.02em;
+  text-wrap:balance; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.voice-hint { margin:0; font-size:calc(36 * var(--vu) * var(--vs)); font-weight:500; line-height:1.3; color:var(--v-soft); }
+.voice-transcript { margin:0; max-width:calc(840 * var(--vu)); font-size:calc(48 * var(--vu) * var(--vs)); font-weight:500; line-height:1.25;
+  text-wrap:pretty; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.voice-said { color:var(--v-soft); }
+.voice-quote { color:var(--v-ink); }
+.voice-modal[data-mode="error"] .voice-title { color:var(--v-ink); }
+
+/* Level bars: driven per frame by voice-level.js (transform only). */
+.voice-meter { display:flex; align-items:center; gap:calc(18 * var(--vu)); height:calc(144 * var(--vu)); }
+.voice-meter i { display:block; width:calc(18 * var(--vu)); height:100%; border-radius:calc(9 * var(--vu)); background:var(--v-ink);
+  transform:scaleY(.06); transform-origin:50% 50%; will-change:transform; }
+
+/* Thinking dots: three accent dots that breathe in turn. Only while the thinking modal is open. */
+.voice-dots { display:flex; gap:calc(28 * var(--vu)); height:calc(144 * var(--vu)); align-items:center; }
+.voice-dots i { display:block; width:calc(28 * var(--vu)); height:calc(28 * var(--vu)); border-radius:50%; background:var(--v-accent);
+  animation:voice-dot 1400ms cubic-bezier(.45, 0, .55, 1) infinite both; }
+.voice-dots i:nth-child(2) { animation-delay:180ms; } .voice-dots i:nth-child(3) { animation-delay:360ms; }
+@keyframes voice-dot { 0%, 100% { opacity:.25; transform:translateY(0) scale(.8); } 40% { opacity:1; transform:translateY(calc(-14 * var(--vu))) scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-modal { transition:none; }
+  .voice-modal[data-enter] .voice-body, .voice-body.voice-swap > :not([hidden]) { animation:none; }
+  /* Dots still say "working", by opacity alone: no travel. */
+  @keyframes voice-dot { 0%, 100% { opacity:.3; transform:none; } 40% { opacity:1; transform:none; } }
+}
