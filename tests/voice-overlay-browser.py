@@ -3,7 +3,7 @@
   1. every state at 1080x1920 (armed glyph, wake, listening with speech, thinking with transcript, error, recording
      over an agent card, asleep): screenshots, plus geometry: the modal sits in the middle field (y 440-1440), the
      glyph in the bottom safe margin, and both paint above the agent card and toasts.
-  2. ACK: after a state change the kiosk POSTs {indicator_seq, voice_seq, visible:true} for exactly that seq; the
+  2. ACK: after a state change (fed by the light /api/display/indicator poll) the kiosk POSTs {indicator_seq, voice_seq, visible:true} for exactly that seq; the
      heartbeat keeps coming (<=1 s apart) while active; an older image (no voice fields) sends no ACKs.
   3. error closes by itself after 4 s; answered closes at once.
 
@@ -19,9 +19,16 @@ def kiosk(browser,port,scale=1,entries=(),state=None):
     k=M.Kiosk(browser,port,scale,entries,state=state);k.acks=[]
     def ack(r):
         k.acks.append({**json.loads(r.request.post_data),'at':k.elapsed});r.fulfill(json={'ok':True})
-    k.page.route('**/api/display/ack',ack);return k
+    k.page.route('**/api/display/ack',ack)
+    # The light feed (control /indicator via lumenos-web): only the voice fields, polled fast while voice is active.
+    k.light=0
+    def light(r):
+        k.light+=1;x=getattr(k,'extra',None)
+        r.fulfill(json=x) if x else r.fulfill(status=404,body='')
+    k.page.route('**/api/display/indicator',light);return k
 def feed(k,kind,iseq,vstate=None,vseq=0,**v):
-    k.extra={'indicator':{'kind':kind,'seq':iseq},'voice':None if vstate is None else {'state':vstate,'request_id':RID,'seq':vseq,'text':'','level':None,**v}}
+    # Shaped like control's Indicator.feed(): both objects always present, voice state idle when nothing is on.
+    k.extra={'indicator':{'kind':kind,'seq':iseq},'voice':{'state':vstate or 'idle','request_id':RID if vstate else None,'seq':vseq,'text':None,'level':None,**v}}
 def box(k,q):
     b=k.page.locator(q).bounding_box();return b and [round(b['x']),round(b['y']),round(b['width']),round(b['height'])]
 def on_top(k,q):
@@ -71,7 +78,8 @@ def over_cards(browser,port):
 def acks(browser,port):
     k=kiosk(browser,port);k.settle();assert k.acks==[],('older image: no voice fields, no ACK traffic',k.acks)
     feed(k,'mic-listening',7);k.run(2000);first=[a for a in k.acks if a['indicator_seq']==7]
-    assert first and first[0]['visible'] is True and first[0]['voice_seq'] is None,k.acks
+    assert first and first[0]['visible'] is True and first[0]['voice_seq']==0,k.acks
+    assert k.light>0,'armed: the light indicator feed is polled'
     feed(k,'mic-recording',8,'wake',3);start=k.elapsed;k.run(1000)
     wake=[a for a in k.acks if a['voice_seq']==3];assert wake and wake[0]['indicator_seq']==8 and wake[0]['visible'],k.acks
     assert wake[0]['at']-start<=750,('wake drawn and ACKed well inside control 1.5 s wait',wake[0]['at']-start)

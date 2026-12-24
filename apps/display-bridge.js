@@ -13,7 +13,7 @@
  * query (its proxy routes by path) and keeps delivering schema 1: the face layer migrates that to one Home page with
  * no rules, so the renderer degrades to today's single-page face. A preview is a one-page projection with rules
  * disabled. onGeneration(generation) reports display.generation after every poll (the motion latch resets on it).
- * onVoice({indicator, voice}) reports the voice fields of every good poll. interval may be a function (ms), read
+ * onVoice({indicator, voice, present, started}) reports the voice fields of every good poll. interval may be a function (ms), read
  * before each wait: the kiosk polls faster while a voice state is open. */
 export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
@@ -66,7 +66,7 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
   }
   async function poll(){
     if(stopped||busy)return;busy=true;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),2500);
-    expirePreview();
+    expirePreview();const started=monotonic();
     try{
       const response=await fetchImpl(DISPLAY_URL,{headers:{'X-LumenOS-Layout':'regions-v2'},cache:'no-store',credentials:'omit',signal:controller.signal});
       if(!response.ok)throw Error('Display bridge unavailable');
@@ -76,7 +76,7 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       // frame can never hold back the mic glyph. Top level, or inside display for a control that nests them.
       const nest=value.display&&typeof value.display==='object'?value.display:{};
       try{onVoice({indicator:value.indicator??nest.indicator??null,voice:value.voice??nest.voice??null,
-        present:['indicator','voice'].some(k=>k in value||k in nest)});}catch{}
+        present:['indicator','voice'].some(k=>k in value||k in nest),started});}catch{}
       const previous=frame;frame=value.display;
       try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;

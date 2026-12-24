@@ -19,7 +19,8 @@ export function createAckReporter({send,isVisible=()=>true,frame=cb=>requestAnim
   function emit(){
     if(stopped||!drawn)return;
     clearTimer(beat);
-    send({indicator_seq:drawn.indicator_seq,voice_seq:drawn.voice_seq,visible:drawn.painted&&isVisible()===true});
+    // Control accepts integers only (0..2^53): with a seq unknown there is nothing true to confirm, so stay quiet.
+    if(Number.isSafeInteger(drawn.indicator_seq)&&Number.isSafeInteger(drawn.voice_seq))send({indicator_seq:drawn.indicator_seq,voice_seq:drawn.voice_seq,visible:drawn.painted&&isVisible()===true});
     beat=setTimer(emit,drawn.active?ACTIVE_MS:IDLE_MS);
   }
   // The fallback lands painted=false; the double-rAF (even if it is late) upgrades to painted=true.

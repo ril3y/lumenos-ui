@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizeIndicator,normalizeVoice,voiceView,glyphView,ERROR_HOLD_MS,SPEECH_LEVEL} from '../apps/voice-state.js';
 import {createLevelMeter,BARS,FLOOR} from '../apps/voice-level.js';
 import {createAckReporter,ACTIVE_MS,IDLE_MS,FALLBACK_MS} from '../apps/voice-ack.js';
-import {VOICE_ACK_URL,postVoiceAck} from '../apps/voice-transport.js';
+import {VOICE_ACK_URL,INDICATOR_URL,postVoiceAck,createIndicatorPoller} from '../apps/voice-transport.js';
 import {createDisplayBridge} from '../apps/display-bridge.js';
 
 const V=(state,extra={})=>normalizeVoice({state,request_id:'0123456789abcdef',seq:3,...extra});
@@ -90,12 +90,12 @@ test('ACK goes out only after the second frame (the frame that painted the chang
 });
 test('ACK heartbeat: <=1 s while active, <=5 s when idle; a pending commit never leaks into a heartbeat',()=>{
   const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),...c});
-  r.committed({indicator_seq:1,voice_seq:null,active:true});c.paint();c.paint();
+  r.committed({indicator_seq:1,voice_seq:0,active:true});c.paint();c.paint();
   c.advance(3000);assert.deepEqual(sent.map(s=>s.at),[0,1000,2000,3000]);
-  r.committed({indicator_seq:2,voice_seq:null,active:true});c.advance(200);
+  r.committed({indicator_seq:2,voice_seq:0,active:true});c.advance(200);
   assert.equal(sent.at(-1).indicator_seq,1,'seq 2 is not drawn yet');
   c.paint();c.paint();assert.equal(sent.at(-1).indicator_seq,2);
-  r.committed({indicator_seq:3,voice_seq:null,active:false});c.paint();c.paint();const n=sent.length;
+  r.committed({indicator_seq:3,voice_seq:0,active:false});c.paint();c.paint();const n=sent.length;
   c.advance(4999);assert.equal(sent.length,n);c.advance(1);assert.equal(sent.length,n+1,'idle heartbeat at 5 s');
   for(let i=1;i<sent.length;i++)assert.ok(sent[i].at-sent[i-1].at<=IDLE_MS);
   r.stop();c.advance(20000);assert.equal(sent.length,n+1,'stopped');
@@ -131,12 +131,30 @@ test('bridge hands indicator/voice to onVoice (top level or nested), even when t
   const bridge=createDisplayBridge({surface:{apply(f){if(f.bad)throw Error('bad');}},onVoice:v=>got.push(v),
     interval:()=>{waits.push(++n);return 1;},fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(body)})});
   bridge.start();await new Promise(r=>setTimeout(r,10));
-  assert.deepEqual(got[0],{indicator:{kind:'mic-listening',seq:1},voice:{state:'wake',seq:1},present:true});
+  const {started,...first}=got[0];assert.equal(typeof started,'number');
+  assert.deepEqual(first,{indicator:{kind:'mic-listening',seq:1},voice:{state:'wake',seq:1},present:true});
   body={display:{schema:1,generation:'g',seq:2,entries:[],bad:true,indicator:{kind:'mic-recording',seq:2}}};
   await new Promise(r=>setTimeout(r,10));
   assert.equal(got.at(-1).indicator.kind,'mic-recording');assert.equal(got.at(-1).voice,null);assert.equal(got.at(-1).present,true);
   body={display:{schema:1,generation:'g',seq:3,entries:[]}};await new Promise(r=>setTimeout(r,10));
-  assert.deepEqual(got.at(-1),{indicator:null,voice:null,present:false},'an older image: nothing present');
+  const {started:_s,...last}=got.at(-1);assert.deepEqual(last,{indicator:null,voice:null,present:false},'an older image: nothing present');
   bridge.stop();assert.ok(waits.length>=2,'interval function read per wait');
 });
 test('speech threshold is a real level, below a full-scale voice',()=>{assert.ok(SPEECH_LEVEL>0&&SPEECH_LEVEL<.5);});
+test('ACK: control takes integer seqs only; an unknown seq sends nothing',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:4,voice_seq:null,active:true});c.paint();c.paint();c.advance(3000);assert.deepEqual(sent,[]);
+  r.committed({indicator_seq:4,voice_seq:0,active:true});c.paint();c.paint();assert.deepEqual(sent,[{indicator_seq:4,voice_seq:0,visible:true}]);
+});
+test('indicator poller: polls the light feed only while active, at the asked cadence; a 404 stops it',async()=>{
+  const c=clock(),calls=[],fed=[];let every=200,status=200;
+  const p=createIndicatorPoller({intervalFor:()=>every,onFeed:f=>fed.push(f),monotonic:c.now,setTimer:c.setTimer,clearTimer:c.clearTimer,
+    fetchImpl:async url=>{calls.push([url,c.now()]);return {ok:status===200,status,text:async()=>JSON.stringify({indicator:{kind:'mic-recording',seq:2},voice:{state:'listening',seq:5,level:.4}})};}});
+  const flush=()=>new Promise(r=>setTimeout(r,0));
+  p.kick();c.advance(200);await flush();c.advance(200);await flush();
+  assert.deepEqual(calls.map(x=>x[1]),[200,400]);assert.equal(calls[0][0],INDICATOR_URL);
+  assert.equal(fed[0].indicator.kind,'mic-recording');assert.equal(fed[0].present,true);assert.equal(fed[0].started,200);
+  every=undefined;c.advance(5000);await flush();assert.equal(calls.length,2,'idle: no fast polling');
+  every=500;p.kick();status=404;c.advance(500);await flush();c.advance(5000);await flush();
+  assert.equal(calls.length,3,'404: an image without the light feed is not polled again');p.stop();
+});

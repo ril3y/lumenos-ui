@@ -19,7 +19,7 @@ import {forecastView} from "./apps/weather.js";
 import {createFace,formatTime,formatDate} from "./apps/face.js";
 import {createVoiceOverlay} from "./apps/voice-overlay.js";
 import {createAckReporter} from "./apps/voice-ack.js";
-import {postVoiceAck} from "./apps/voice-transport.js";
+import {postVoiceAck,createIndicatorPoller} from "./apps/voice-transport.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -45,11 +45,13 @@ face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected});
 const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
 document.addEventListener('visibilitychange',()=>voiceAck.visibility());
-// Feed cadence: 200 ms while the meter is live, 500 ms while thinking or armed (a wake must be drawn well inside
-// control's 1.5 s ACK wait), 1 s otherwise (unchanged).
+// Light indicator poll (/api/display/indicator): 200 ms while the meter is live, 500 ms while thinking or armed (a
+// wake must be drawn well inside control's 1.5 s ACK wait); off otherwise. The 1 s display poll always carries the
+// same fields, so an armed mic is picked up from there and the fast poll starts on its own.
 const VOICE_POLL={listening:200,thinking:500,armed:500};
+const voicePoll=createIndicatorPoller({intervalFor:()=>VOICE_POLL[voice.activity()],onFeed:(feed)=>{voice.apply(feed);voicePoll.kick();}});
 let savedSettings=null;
-displayBridge=createDisplayBridge({interval:()=>VOICE_POLL[voice.activity()]??1000,onVoice:(feed)=>voice.apply(feed),surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+displayBridge=createDisplayBridge({onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
@@ -275,7 +277,7 @@ function boot() {
   greetWordmark();                       // one greeting on boot
   byId("appsButton").append(Icon("settings"));
   byId("appsButton").addEventListener("click",()=>apps.open("settings"));
-  window.addEventListener("pagehide",()=>{displayBridge.stop();apps.dispose();},{once:true});
+  window.addEventListener("pagehide",()=>{displayBridge.stop();voicePoll.stop();voiceAck.stop();apps.dispose();},{once:true});
   displayBridge.start();
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);

@@ -4,7 +4,8 @@
  * agent shows can cover it, the sleep fade of .screen does not hide it, and it has no close control. It draws
  * only from the control feed (indicator, voice) and reports what it drew through the ACK reporter.
  *
- *   apply({indicator, voice, present})   every successful feed poll (present=false: the image has no voice fields)
+ *   apply({indicator, voice, present, started})   every good feed reply (present=false: the image has no voice
+ *                               fields; started: monotonic request start, older replies are dropped)
  *   activity()                  'listening' | 'thinking' | 'armed' | null  (the bridge polls faster while active)
  *
  * Paint discipline (GC520 zero-copy video shares the compositor): no element is animated while the layer is idle.
@@ -42,7 +43,7 @@ export function createVoiceOverlay({host,reporter=null,now=()=>performance.now()
   const level=createLevelMeter();
   let indicator={kind:null,seq:null,valid:true},lastGood={kind:null},voice=null,lastFeed=now();
   let shownKey=null,glyphKey=null,speech={id:null,heard:false},error={key:null,since:null},exitTimer=null,holdTimer=null,staleTimer=null;
-  let looping=false,acked=null,disposed=false,present=false;
+  let looping=false,acked=null,disposed=false,present=false,newest=-Infinity;
   function requestKey(v){return (v.request_id??'')+'|'+(v.seq??'');}
   function loop(t){
     if(disposed||!looping)return;
@@ -90,13 +91,17 @@ export function createVoiceOverlay({host,reporter=null,now=()=>performance.now()
       const ms=reducedMotion()?0:EXIT_MS;if(ms)exitTimer=setTimer(done,ms);else done();
     }
     // ACK: only when what we drew changed; the reporter's heartbeat covers the rest
-    const state={indicator_seq:indicator.seq,voice_seq:voice?.seq??null,active:g.shown||!!voice};
+    // control always sends a voice object (state idle when nothing is on): only a live state counts as active
+    const state={indicator_seq:indicator.seq,voice_seq:voice?.seq??null,active:g.shown||view.open||!!voice&&!['idle','answered'].includes(voice.state)};
     const ak=JSON.stringify([state,gk,view.open?view.key:null]);
     if(reporter&&present&&ak!==acked){acked=ak;reporter.committed(state);}
   }
   return {
     apply(feed){
       if(disposed)return;
+      // Two feeds carry these fields (the full display poll and the light indicator poll): a reply to a request
+      // that started before the one already applied is older news, whatever its seq says (seqs restart per daemon).
+      if(typeof feed?.started==='number'){if(feed.started<newest)return;newest=feed.started;}
       lastFeed=now();present=feed?.present!==false; // an older image (no voice fields) gets no ACK traffic
       indicator=normalizeIndicator(feed?.indicator);voice=normalizeVoice(feed?.voice);
       clearTimer(staleTimer);staleTimer=setTimer(render,STALE_MS+5);
