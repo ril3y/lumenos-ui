@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeIndicator,normalizeVoice,voiceView,glyphView,ERROR_HOLD_MS,SPEECH_LEVEL} from '../apps/voice-state.js';
+import {createLevelMeter,BARS,FLOOR} from '../apps/voice-level.js';
+import {createAckReporter,ACTIVE_MS,IDLE_MS,FALLBACK_MS} from '../apps/voice-ack.js';
+import {VOICE_ACK_URL,postVoiceAck} from '../apps/voice-transport.js';
+import {createDisplayBridge} from '../apps/display-bridge.js';
+
+const V=(state,extra={})=>normalizeVoice({state,request_id:'0123456789abcdef',seq:3,...extra});
+
+// ── state -> view ──────────────────────────────────────────────────────────────────────────────────────────
+test('each contract state maps to its view; answered and idle close the modal',()=>{
+  const wake=voiceView(V('wake'));
+  assert.equal(wake.open,true);assert.equal(wake.mode,'listening');assert.equal(wake.title,'Listening…');
+  assert.equal(wake.hint,'Say your request');assert.equal(wake.meter,true);assert.equal(wake.dots,false);
+  assert.deepEqual(voiceView(V('listening')),wake,'wake and listening draw the same modal');
+  const heard=voiceView(V('listening'),{speechHeard:true});assert.equal(heard.hint,'');assert.notEqual(heard.key,wake.key);
+  const think=voiceView(V('thinking',{text:'turn on the porch lights'}));
+  assert.equal(think.mode,'thinking');assert.equal(think.title,'Hermes is thinking');assert.equal(think.transcript,'turn on the porch lights');
+  assert.equal(think.dots,true);assert.equal(think.meter,false);
+  assert.equal(voiceView(V('thinking')).transcript,'','no transcript yet: dots only');
+  assert.equal(voiceView(V('thinking',{agent:'Iris'})).title,'Iris is thinking');
+  const err=voiceView(V('error'));assert.equal(err.mode,'error');assert.equal(err.title,"Didn't catch that");assert.match(err.hint,/Hey Lumen/);
+  assert.equal(voiceView(V('error',{text:"Hermes didn't answer"})).title,"Hermes didn't answer");
+  for(const s of ['answered','idle'])assert.deepEqual(voiceView(V(s)),{open:false},s);
+  assert.deepEqual(voiceView(null),{open:false});
+});
+test('error closes after 4 s; a stale feed closes any modal',()=>{
+  assert.equal(voiceView(V('error'),{errorAgeMs:0}).open,true);
+  assert.equal(voiceView(V('error'),{errorAgeMs:ERROR_HOLD_MS-1}).open,true);
+  assert.equal(voiceView(V('error'),{errorAgeMs:ERROR_HOLD_MS}).open,false);
+  assert.equal(voiceView(V('thinking'),{stale:true}).open,false);
+});
+test('voice normalization: unknown states drop, level clamps, text is plain and capped, sending reads as thinking',()=>{
+  assert.equal(normalizeVoice({state:'dancing'}),null);assert.equal(normalizeVoice('wake'),null);assert.equal(normalizeVoice([]),null);
+  assert.equal(normalizeVoice({state:'sending'}).state,'thinking');
+  assert.equal(V('listening',{level:4}).level,1);assert.equal(V('listening',{level:-1}).level,0);assert.equal(V('listening',{level:NaN}).level,null);
+  assert.equal(V('thinking',{text:'a\nb\u0007  c'}).text,'a b c');assert.equal(V('thinking',{text:'x'.repeat(500)}).text.length,200);
+  assert.equal(V('thinking',{seq:-1}).seq,null);assert.equal(V('thinking',{request_id:'<b>'}).request_id,null);
+});
+test('mic glyph: listening is calm, recording distinct, a malformed indicator keeps the last good one',()=>{
+  const listen=normalizeIndicator({kind:'mic-listening',seq:7}),rec=normalizeIndicator({kind:'mic-recording',seq:8});
+  assert.deepEqual(glyphView(listen),{shown:true,kind:'mic-listening',label:'Hey Lumen'});
+  assert.deepEqual(glyphView(rec),{shown:true,kind:'mic-recording',label:'Listening'});
+  assert.deepEqual(glyphView(normalizeIndicator({kind:null,seq:9})),{shown:false,kind:null,label:''});
+  assert.deepEqual(glyphView(normalizeIndicator(null)),{shown:false,kind:null,label:''});
+  const bad=normalizeIndicator({kind:'camera',seq:10});assert.equal(bad.valid,false);assert.equal(bad.seq,10);
+  assert.equal(glyphView(bad,rec).kind,'mic-recording','never hide a live mic on a parse slip');
+  assert.equal(glyphView(normalizeIndicator({kind:'mic-listening',seq:1,label:'Hey Mirror'})).label,'Hey Mirror');
+});
+
+// ── level coalescing ──────────────────────────────────────────────────────────────────────────────────────────
+test('level: pushes between frames coalesce to the newest; history moves outward from the centre',()=>{
+  const m=createLevelMeter();
+  m.push(.2);m.push(.9);m.push(1);           // three samples in one frame: one history step, the newest wins
+  const a=m.frame(0);assert.equal(a.length,BARS);assert.equal(a[3],1,'centre bar takes the newest at full weight');
+  const q=Math.round(FLOOR*32)/32;assert.ok(a[0]===q&&a[6]===q,'older slots are still empty');
+  m.push(.5);const b=m.frame(1000);assert.equal(m.frame(2000),null,'at rest: no write');
+  assert.ok(b[3]>=.45&&b[3]<=.55,'centre follows the new sample');assert.ok(b[2]>.8&&b[4]===b[2],'previous peak moved one bar out, symmetric');
+});
+test('level: frames with nothing new return null (no DOM write) and the meter settles',()=>{
+  const m=createLevelMeter();m.push(.6);m.frame(0);
+  let t=0,writes=0;for(let i=0;i<120;i++){t+=16;if(m.frame(t))writes++;}
+  assert.ok(m.settled(),'at rest');assert.equal(m.frame(t+16),null);assert.ok(writes<120);
+  m.push(.6);assert.equal(m.settled(),false,'a pending sample is never settled');
+});
+test('level: attack is faster than release',()=>{
+  const up=createLevelMeter();up.frame(0);up.push(1);const rise=up.frame(50)[3];
+  const down=createLevelMeter();down.push(1);down.frame(0);down.push(0);const fall=down.frame(50)[3];
+  assert.ok(rise-FLOOR>1-fall,`rise ${rise} vs fall ${fall}`);
+});
+
+// ── ACK timing (fake clock) ───────────────────────────────────────────────────────────────────────────────────
+function clock(){
+  let t=0,id=0;const timers=new Map(),frames=[];
+  return {
+    now:()=>t,
+    setTimer:(fn,ms)=>{timers.set(++id,{fn,at:t+ms});return id;},clearTimer:i=>timers.delete(i),
+    frame:cb=>frames.push(cb),
+    paint(){const run=frames.splice(0);run.forEach(f=>f(t));},           // one animation frame
+    advance(ms){const end=t+ms;for(;;){const due=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];
+      if(!due)break;timers.delete(due[0]);t=due[1].at;due[1].fn();}t=end;},
+  };
+}
+test('ACK goes out only after the second frame (the frame that painted the change), not at commit',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),...c});
+  r.committed({indicator_seq:4,voice_seq:2,active:true});
+  assert.equal(sent.length,0,'not at commit');c.paint();assert.equal(sent.length,0,'not before the paint');
+  c.paint();assert.deepEqual(sent,[{indicator_seq:4,voice_seq:2,visible:true,at:0}]);
+});
+test('ACK heartbeat: <=1 s while active, <=5 s when idle; a pending commit never leaks into a heartbeat',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),...c});
+  r.committed({indicator_seq:1,voice_seq:null,active:true});c.paint();c.paint();
+  c.advance(3000);assert.deepEqual(sent.map(s=>s.at),[0,1000,2000,3000]);
+  r.committed({indicator_seq:2,voice_seq:null,active:true});c.advance(200);
+  assert.equal(sent.at(-1).indicator_seq,1,'seq 2 is not drawn yet');
+  c.paint();c.paint();assert.equal(sent.at(-1).indicator_seq,2);
+  r.committed({indicator_seq:3,voice_seq:null,active:false});c.paint();c.paint();const n=sent.length;
+  c.advance(4999);assert.equal(sent.length,n);c.advance(1);assert.equal(sent.length,n+1,'idle heartbeat at 5 s');
+  for(let i=1;i<sent.length;i++)assert.ok(sent[i].at-sent[i-1].at<=IDLE_MS);
+  r.stop();c.advance(20000);assert.equal(sent.length,n+1,'stopped');
+});
+test('ACK: a hidden document (no frames) reports visible=false after the fallback; a late paint upgrades it',()=>{
+  const c=clock(),sent=[];let shown=false;
+  const r=createAckReporter({send:b=>sent.push(b),isVisible:()=>shown,...c});
+  r.committed({indicator_seq:5,voice_seq:1,active:true});c.advance(FALLBACK_MS);
+  assert.deepEqual(sent,[{indicator_seq:5,voice_seq:1,visible:false}]);
+  shown=true;r.visibility();c.paint();c.paint();assert.deepEqual(sent.at(-1),{indicator_seq:5,voice_seq:1,visible:true});
+  // a frame that is merely late (fallback fired first) still upgrades to visible
+  r.committed({indicator_seq:6,voice_seq:1,active:true});c.advance(FALLBACK_MS);assert.equal(sent.at(-1).visible,false);
+  c.paint();c.paint();assert.deepEqual(sent.at(-1),{indicator_seq:6,voice_seq:1,visible:true});
+  shown=false;c.advance(ACTIVE_MS);assert.equal(sent.at(-1).visible,false,'heartbeat re-reads visibility');
+});
+test('ACK: a superseded commit never sends its seq',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:1,active:true});r.committed({indicator_seq:1,voice_seq:2,active:true});
+  c.paint();c.paint();c.paint();c.paint();assert.deepEqual(sent.map(s=>s.voice_seq),[2]);
+});
+test('ACK transport: one endpoint, kiosk CSRF marker, no credentials, failures swallowed',async()=>{
+  const calls=[];const ok=await postVoiceAck({indicator_seq:1,voice_seq:2,visible:true},{fetchImpl:async(url,init)=>{calls.push([url,init]);return {ok:true};}});
+  assert.equal(ok,true);assert.equal(calls[0][0],VOICE_ACK_URL);assert.equal(calls[0][1].method,'POST');
+  assert.equal(calls[0][1].headers['X-LumenOS-Request'],'1');assert.equal(calls[0][1].credentials,'omit');
+  assert.deepEqual(JSON.parse(calls[0][1].body),{indicator_seq:1,voice_seq:2,visible:true});
+  assert.equal(await postVoiceAck({},{fetchImpl:async()=>{throw Error('down');}}),false);
+});
+
+// ── bridge plumbing ───────────────────────────────────────────────────────────────────────────────────────────
+test('bridge hands indicator/voice to onVoice (top level or nested), even when the card frame is bad; interval may be a function',async()=>{
+  const got=[],waits=[];let body={display:{schema:1,generation:'g',seq:1,entries:[]},indicator:{kind:'mic-listening',seq:1},voice:{state:'wake',seq:1}};
+  let n=0;
+  const bridge=createDisplayBridge({surface:{apply(f){if(f.bad)throw Error('bad');}},onVoice:v=>got.push(v),
+    interval:()=>{waits.push(++n);return 1;},fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(body)})});
+  bridge.start();await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(got[0],{indicator:{kind:'mic-listening',seq:1},voice:{state:'wake',seq:1},present:true});
+  body={display:{schema:1,generation:'g',seq:2,entries:[],bad:true,indicator:{kind:'mic-recording',seq:2}}};
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(got.at(-1).indicator.kind,'mic-recording');assert.equal(got.at(-1).voice,null);assert.equal(got.at(-1).present,true);
+  body={display:{schema:1,generation:'g',seq:3,entries:[]}};await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(got.at(-1),{indicator:null,voice:null,present:false},'an older image: nothing present');
+  bridge.stop();assert.ok(waits.length>=2,'interval function read per wait');
+});
+test('speech threshold is a real level, below a full-scale voice',()=>{assert.ok(SPEECH_LEVEL>0&&SPEECH_LEVEL<.5);});
