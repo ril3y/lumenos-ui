@@ -17,6 +17,9 @@ import {Icon, el} from "./apps/components.js";
 import {renderMarkdown, liveCards} from "./apps/markdown.js";
 import {forecastView} from "./apps/weather.js";
 import {createFace,formatTime,formatDate} from "./apps/face.js";
+import {createVoiceOverlay} from "./apps/voice-overlay.js";
+import {createAckReporter} from "./apps/voice-ack.js";
+import {postVoiceAck,createIndicatorPoller} from "./apps/voice-transport.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -38,8 +41,20 @@ let face=null;
 const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>displayBridge?.dismiss(publisher,id),onGeometry:(g)=>face?.onGeometry(g)});
 /* Owner-placed face (apps/face.js): DEFAULT until the image serves one; an invalid face also renders DEFAULT. */
 face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
+/* Voice (mirror-notes/voice-first-class-contract.md 1, 3): mic glyph + voice modal, ACKed after the paint. */
+// Visible = the document is shown, the layer is in it, and this renderer does not know the panel is dark
+// (state.json awake:false from pollState). Control is the authority on awake (contract 7.2); this only never claims more.
+let displayAwake=true;
+const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected&&displayAwake});
+const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
+document.addEventListener('visibilitychange',()=>voiceAck.visibility());
+// Light indicator poll (/api/display/indicator): 200 ms while the meter is live, 500 ms while thinking or armed (a
+// wake must be drawn well inside control's 1.5 s ACK wait); off otherwise. The 1 s display poll always carries the
+// same fields, so an armed mic is picked up from there and the fast poll starts on its own.
+const VOICE_POLL={listening:200,thinking:500,armed:500};
+const voicePoll=createIndicatorPoller({intervalFor:()=>VOICE_POLL[voice.activity()],onFeed:(feed)=>{voice.apply(feed);voicePoll.kick();}});
 let savedSettings=null;
-displayBridge=createDisplayBridge({surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+displayBridge=createDisplayBridge({onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
@@ -103,6 +118,8 @@ function applyScene(name) {
 let wasAwake = true, greetTimer = null;
 function setAwake(awake) {
   screen.classList.toggle("asleep", !awake);
+  const knownAwake=awake!==false;
+  if(knownAwake!==displayAwake){displayAwake=knownAwake;voiceAck.visibility();}   // re-ACK at once on the flip
   if (awake && !wasAwake) greetWordmark();   // show the wordmark briefly on wake
   wasAwake = awake;
 }
@@ -265,7 +282,7 @@ function boot() {
   greetWordmark();                       // one greeting on boot
   byId("appsButton").append(Icon("settings"));
   byId("appsButton").addEventListener("click",()=>apps.open("settings"));
-  window.addEventListener("pagehide",()=>{displayBridge.stop();apps.dispose();},{once:true});
+  window.addEventListener("pagehide",()=>{displayBridge.stop();voicePoll.stop();voiceAck.stop();apps.dispose();},{once:true});
   displayBridge.start();
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);

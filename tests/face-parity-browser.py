@@ -46,6 +46,7 @@ class Kiosk:
         def display(r):
             body={'display':s.frame,'settings':{'units':'F','textScale':s.scale,**({'displayStyle':s.style}if s.style else {})},'revision':1}
             if s.face:body['face_tag']=s.face[0]
+            body.update(getattr(s,'extra',None)or {})   # voice-overlay-browser.py: indicator / voice feed fields
             r.fulfill(json=body)
         def face_route(r):
             s.face_requests+=1;r.fulfill(json={'tag':s.face[0],'face':s.face[1]}) if s.face else r.fulfill(status=404,json={'error':'not_found'})
