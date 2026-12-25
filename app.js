@@ -42,7 +42,10 @@ const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>
 /* Owner-placed face (apps/face.js): DEFAULT until the image serves one; an invalid face also renders DEFAULT. */
 face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 /* Voice (mirror-notes/voice-first-class-contract.md 1, 3): mic glyph + voice modal, ACKed after the paint. */
-const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected});
+// Visible = the document is shown, the layer is in it, and this renderer does not know the panel is dark
+// (state.json awake:false from pollState). Control is the authority on awake (contract 7.2); this only never claims more.
+let displayAwake=true;
+const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected&&displayAwake});
 const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
 document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 // Light indicator poll (/api/display/indicator): 200 ms while the meter is live, 500 ms while thinking or armed (a
@@ -115,6 +118,8 @@ function applyScene(name) {
 let wasAwake = true, greetTimer = null;
 function setAwake(awake) {
   screen.classList.toggle("asleep", !awake);
+  const knownAwake=awake!==false;
+  if(knownAwake!==displayAwake){displayAwake=knownAwake;voiceAck.visibility();}   // re-ACK at once on the flip
   if (awake && !wasAwake) greetWordmark();   // show the wordmark briefly on wake
   wasAwake = awake;
 }

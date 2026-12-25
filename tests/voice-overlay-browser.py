@@ -3,8 +3,11 @@
   1. every state at 1080x1920 (armed glyph, wake, listening with speech, thinking with transcript, error, recording
      over an agent card, asleep): screenshots, plus geometry: the modal sits in the middle field (y 440-1440), the
      glyph in the bottom safe margin, and both paint above the agent card and toasts.
-  2. ACK: after a state change (fed by the light /api/display/indicator poll) the kiosk POSTs {indicator_seq, voice_seq, visible:true} for exactly that seq; the
-     heartbeat keeps coming (<=1 s apart) while active; an older image (no voice fields) sends no ACKs.
+  2. ACK (contract 7.1): after a state change (fed by the light /api/display/indicator poll) the kiosk POSTs
+     {indicator_seq, voice_seq, indicator, voice} with per-surface 'shown'|'cleared'|'hidden' for exactly that seq; the
+     heartbeat keeps coming (<=1 s apart) while active; an older image (no voice fields) sends no ACKs. The 4 s error
+     hold closing the modal turns the still-current error seq 'hidden' (never re-confirmed); a stale feed turns both
+     'hidden'; a renderer that knows the panel is asleep confirms nothing.
   3. error closes by itself after 4 s; answered closes at once.
 
   python3 tests/voice-overlay-browser.py [OUTDIR]"""
@@ -56,6 +59,9 @@ def states(browser,port):
     assert 'You said' in k.page.locator('.voice-transcript').inner_text()
     feed(k,'mic-listening',3,'error',10,text="Hermes didn't answer");k.run(750);shot(k,'05-error')
     assert k.page.locator('.voice-modal').is_visible();k.run(4250);assert k.page.locator('.voice-modal').is_hidden(),'error closes by itself after 4 s'
+    err=[a for a in k.acks if a['voice_seq']==10];shown=[a for a in err if a['voice']=='shown']
+    assert shown and err[-1]['voice']=='hidden',('error hold expiry: the same seq goes hidden',err)
+    assert all(a['voice']=='hidden' for a in err if a['at']>shown[-1]['at']),('never re-confirmed after the hold',err)
     feed(k,'mic-listening',3,'answered',11);k.run(500);assert k.page.locator('.voice-modal').is_hidden()
     assert not k.errors,k.errors;k.page.close()
     print('states, geometry, speech hint, meter, thinking, error auto-close PASS',flush=True)
@@ -72,19 +78,26 @@ def over_cards(browser,port):
         assert on_top(k,'.voice-glyph');assert not k.errors,k.errors;k.page.close()
     k=kiosk(browser,port,1,state={'awake':False});k.settle();feed(k,'mic-listening',1);k.run(1500);shot(k,'08-asleep-glyph')
     assert k.page.locator('.voice-glyph').is_visible() and on_top(k,'.voice-glyph'),'the sleep fade never hides the glyph'
+    mine=[a for a in k.acks if a['indicator_seq']==1];assert mine and all(a['indicator']=='hidden' and a['voice']=='hidden' for a in mine),('asleep: nothing confirmed',mine)
     assert not k.errors,k.errors;k.page.close()
     print('above cards/toasts at 1 and 1.5, answered leaves the card, asleep keeps the glyph PASS',flush=True)
 
 def acks(browser,port):
     k=kiosk(browser,port);k.settle();assert k.acks==[],('older image: no voice fields, no ACK traffic',k.acks)
     feed(k,'mic-listening',7);k.run(2000);first=[a for a in k.acks if a['indicator_seq']==7]
-    assert first and first[0]['visible'] is True and first[0]['voice_seq']==0,k.acks
+    assert first and (first[0]['indicator'],first[0]['voice'],first[0]['voice_seq'])==('shown','cleared',0),k.acks
+    assert all(set(a)=={'indicator_seq','voice_seq','indicator','voice','at'} for a in k.acks),('exact ACK body',k.acks)
     assert k.light>0,'armed: the light indicator feed is polled'
     feed(k,'mic-recording',8,'wake',3);start=k.elapsed;k.run(1000)
-    wake=[a for a in k.acks if a['voice_seq']==3];assert wake and wake[0]['indicator_seq']==8 and wake[0]['visible'],k.acks
+    wake=[a for a in k.acks if a['voice_seq']==3];assert wake and wake[0]['indicator_seq']==8 and (wake[0]['indicator'],wake[0]['voice'])==('shown','shown'),k.acks
     assert wake[0]['at']-start<=750,('wake drawn and ACKed well inside control 1.5 s wait',wake[0]['at']-start)
     k.run(4000);beats=[a['at'] for a in k.acks if a['voice_seq']==3]
     assert len(beats)>=4 and all(b-a<=1000 for a,b in zip(beats,beats[1:])),('<=1 s heartbeat while active',beats)
+    # Stale feed: both polls fail; after 10 s the modal closes and nothing is confirmed any more.
+    k.extra=None;k.page.unroute(M.DISPLAY_RE);k.page.route(M.DISPLAY_RE,lambda r:r.fulfill(status=503,body=''));mark=k.elapsed;k.run(11500)
+    late=[a for a in k.acks if a['at']>mark+10300];assert late,k.acks
+    assert all((a['indicator'],a['voice'])==('hidden','hidden') for a in late),('stale feed: hidden',late)
+    assert k.page.locator('.voice-modal').is_hidden()
     assert not k.errors,k.errors;k.page.close()
     print('ACK after paint for the exact seq, wake ACK within',wake[0]['at']-start,'ms, 1 s heartbeat PASS',flush=True)
 

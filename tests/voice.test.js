@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizeIndicator,normalizeVoice,voiceView,glyphView,ERROR_HOLD_MS,SPEECH_LEVEL} from '../apps/voice-state.js';
 import {createLevelMeter,BARS,FLOOR} from '../apps/voice-level.js';
 import {createAckReporter,ACTIVE_MS,IDLE_MS,FALLBACK_MS} from '../apps/voice-ack.js';
+import {createVoiceOverlay,STALE_MS} from '../apps/voice-overlay.js';
 import {VOICE_ACK_URL,INDICATOR_URL,postVoiceAck,createIndicatorPoller} from '../apps/voice-transport.js';
 import {createDisplayBridge} from '../apps/display-bridge.js';
 
@@ -84,9 +85,9 @@ function clock(){
 }
 test('ACK goes out only after the second frame (the frame that painted the change), not at commit',()=>{
   const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),...c});
-  r.committed({indicator_seq:4,voice_seq:2,active:true});
+  r.committed({indicator_seq:4,voice_seq:2,indicator:'shown',voice:'shown',active:true});
   assert.equal(sent.length,0,'not at commit');c.paint();assert.equal(sent.length,0,'not before the paint');
-  c.paint();assert.deepEqual(sent,[{indicator_seq:4,voice_seq:2,visible:true,at:0}]);
+  c.paint();assert.deepEqual(sent,[{indicator_seq:4,voice_seq:2,indicator:'shown',voice:'shown',at:0}]);
 });
 test('ACK heartbeat: <=1 s while active, <=5 s when idle; a pending commit never leaks into a heartbeat',()=>{
   const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),...c});
@@ -100,16 +101,17 @@ test('ACK heartbeat: <=1 s while active, <=5 s when idle; a pending commit never
   for(let i=1;i<sent.length;i++)assert.ok(sent[i].at-sent[i-1].at<=IDLE_MS);
   r.stop();c.advance(20000);assert.equal(sent.length,n+1,'stopped');
 });
-test('ACK: a hidden document (no frames) reports visible=false after the fallback; a late paint upgrades it',()=>{
-  const c=clock(),sent=[];let shown=false;
+test('ACK: a hidden document (no frames) reports both surfaces hidden after the fallback; a late paint upgrades it',()=>{
+  const c=clock(),sent=[];let shown=false;const S={indicator:'shown',voice:'cleared'};
   const r=createAckReporter({send:b=>sent.push(b),isVisible:()=>shown,...c});
-  r.committed({indicator_seq:5,voice_seq:1,active:true});c.advance(FALLBACK_MS);
-  assert.deepEqual(sent,[{indicator_seq:5,voice_seq:1,visible:false}]);
-  shown=true;r.visibility();c.paint();c.paint();assert.deepEqual(sent.at(-1),{indicator_seq:5,voice_seq:1,visible:true});
-  // a frame that is merely late (fallback fired first) still upgrades to visible
-  r.committed({indicator_seq:6,voice_seq:1,active:true});c.advance(FALLBACK_MS);assert.equal(sent.at(-1).visible,false);
-  c.paint();c.paint();assert.deepEqual(sent.at(-1),{indicator_seq:6,voice_seq:1,visible:true});
-  shown=false;c.advance(ACTIVE_MS);assert.equal(sent.at(-1).visible,false,'heartbeat re-reads visibility');
+  r.committed({indicator_seq:5,voice_seq:1,...S,active:true});c.advance(FALLBACK_MS);
+  assert.deepEqual(sent,[{indicator_seq:5,voice_seq:1,indicator:'hidden',voice:'hidden'}]);
+  shown=true;r.visibility();c.paint();c.paint();assert.deepEqual(sent.at(-1),{indicator_seq:5,voice_seq:1,indicator:'shown',voice:'cleared'});
+  // a frame that is merely late (fallback fired first) still upgrades
+  r.committed({indicator_seq:6,voice_seq:1,...S,active:true});c.advance(FALLBACK_MS);assert.equal(sent.at(-1).indicator,'hidden');
+  c.paint();c.paint();assert.deepEqual(sent.at(-1),{indicator_seq:6,voice_seq:1,indicator:'shown',voice:'cleared'});
+  shown=false;c.advance(ACTIVE_MS);assert.deepEqual(sent.at(-1),{indicator_seq:6,voice_seq:1,indicator:'hidden',voice:'hidden'},'heartbeat re-reads visibility');
+  for(const b of sent)assert.ok(!('visible' in b),'no legacy visible boolean');
 });
 test('ACK: a superseded commit never sends its seq',()=>{
   const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
@@ -117,10 +119,10 @@ test('ACK: a superseded commit never sends its seq',()=>{
   c.paint();c.paint();c.paint();c.paint();assert.deepEqual(sent.map(s=>s.voice_seq),[2]);
 });
 test('ACK transport: one endpoint, kiosk CSRF marker, no credentials, failures swallowed',async()=>{
-  const calls=[];const ok=await postVoiceAck({indicator_seq:1,voice_seq:2,visible:true},{fetchImpl:async(url,init)=>{calls.push([url,init]);return {ok:true};}});
+  const calls=[];const ok=await postVoiceAck({indicator_seq:1,voice_seq:2,indicator:'shown',voice:'cleared'},{fetchImpl:async(url,init)=>{calls.push([url,init]);return {ok:true};}});
   assert.equal(ok,true);assert.equal(calls[0][0],VOICE_ACK_URL);assert.equal(calls[0][1].method,'POST');
   assert.equal(calls[0][1].headers['X-LumenOS-Request'],'1');assert.equal(calls[0][1].credentials,'omit');
-  assert.deepEqual(JSON.parse(calls[0][1].body),{indicator_seq:1,voice_seq:2,visible:true});
+  assert.deepEqual(JSON.parse(calls[0][1].body),{indicator_seq:1,voice_seq:2,indicator:'shown',voice:'cleared'});
   assert.equal(await postVoiceAck({},{fetchImpl:async()=>{throw Error('down');}}),false);
 });
 
@@ -144,7 +146,7 @@ test('speech threshold is a real level, below a full-scale voice',()=>{assert.ok
 test('ACK: control takes integer seqs only; an unknown seq sends nothing',()=>{
   const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
   r.committed({indicator_seq:4,voice_seq:null,active:true});c.paint();c.paint();c.advance(3000);assert.deepEqual(sent,[]);
-  r.committed({indicator_seq:4,voice_seq:0,active:true});c.paint();c.paint();assert.deepEqual(sent,[{indicator_seq:4,voice_seq:0,visible:true}]);
+  r.committed({indicator_seq:4,voice_seq:0,indicator:'shown',voice:'cleared',active:true});c.paint();c.paint();assert.deepEqual(sent,[{indicator_seq:4,voice_seq:0,indicator:'shown',voice:'cleared'}]);
 });
 test('indicator poller: polls the light feed only while active, at the asked cadence; a 404 stops it',async()=>{
   const c=clock(),calls=[],fed=[];let every=200,status=200;
@@ -157,4 +159,74 @@ test('indicator poller: polls the light feed only while active, at the asked cad
   every=undefined;c.advance(5000);await flush();assert.equal(calls.length,2,'idle: no fast polling');
   every=500;p.kick();status=404;c.advance(500);await flush();c.advance(5000);await flush();
   assert.equal(calls.length,3,'404: an image without the light feed is not polled again');p.stop();
+});
+
+test('ACK: an unknown surface value is never sent as shown',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:1,indicator:true,voice:'visible',active:true});c.paint();c.paint();
+  assert.deepEqual(sent,[{indicator_seq:1,voice_seq:1,indicator:'hidden',voice:'hidden'}]);
+});
+
+// ── overlay -> per-surface ACK (contract 7.1; code-lulu HOLD P1 "ACK means host connected") ───────────────────────
+class N {
+  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.hidden=false;this.style={};this._t='';
+    const cls=new Set();this.classList={add:(...c)=>c.forEach(x=>cls.add(x)),remove:(...c)=>c.forEach(x=>cls.delete(x)),toggle(){},contains:x=>cls.has(x)};}
+  get ownerDocument(){return globalThis.document;}
+  get offsetWidth(){return 1;}
+  set textContent(v){this._t=String(v);this.children=[];}
+  get textContent(){return this._t;}
+  append(...n){for(const x of n)this.children.push(typeof x==='string'?new N('#text'):x);}
+  replaceChildren(...n){this.children=[];this.append(...n);}
+  setAttribute(k,v){this.attributes[k]=String(v);if(k==='hidden')this.hidden=true;}
+  getAttribute(k){return this.attributes[k]??null;}
+  addEventListener(){}
+}
+function overlayRig({visible=()=>true}={}){
+  globalThis.document={createElement:t=>new N(t),createElementNS:(_n,t)=>new N(t),createTextNode:()=>new N('#text')};
+  const c=clock(),sent=[];
+  const reporter=createAckReporter({send:b=>sent.push({...b,at:c.now()}),isVisible:visible,frame:c.frame,setTimer:c.setTimer,clearTimer:c.clearTimer});
+  const o=createVoiceOverlay({host:new N('div'),reporter,now:c.now,frame:c.frame,setTimer:c.setTimer,clearTimer:c.clearTimer,reducedMotion:()=>true});
+  const feed=(kind,iseq,state='idle',vseq=0,extra={})=>o.apply({indicator:{kind,seq:iseq},voice:{state,request_id:state==='idle'?null:'0123456789abcdef',seq:vseq,text:null,level:null,...extra},present:true});
+  const paint=()=>{c.paint();c.paint();};
+  return {c,sent,o,feed,paint};
+}
+test('overlay ACK: glyph shown, idle voice cleared (never "shown" for an absent modal)',()=>{
+  const {sent,feed,paint}=overlayRig();
+  feed('mic-listening',7);paint();
+  assert.deepEqual(sent.at(-1),{indicator_seq:7,voice_seq:0,indicator:'shown',voice:'cleared',at:0});
+  feed(null,8,'answered',4);paint();
+  assert.deepEqual(sent.at(-1),{indicator_seq:8,voice_seq:4,indicator:'cleared',voice:'cleared',at:0},'answered closes: cleared');
+});
+test('overlay ACK: the 4 s error hold closing the modal flips the same voice seq to hidden; heartbeats never re-confirm it',()=>{
+  const {c,sent,feed,paint}=overlayRig();
+  feed('mic-listening',3,'error',10,{text:"Hermes didn't answer"});paint();
+  assert.equal(sent.at(-1).voice,'shown');
+  c.advance(ERROR_HOLD_MS+10);
+  const after=sent.filter(b=>b.at>ERROR_HOLD_MS);   // the hold closes at 4005: hidden goes out at once, before any paint
+  assert.ok(after.length>0);assert.deepEqual(after.map(b=>[b.voice_seq,b.voice]).at(0),[10,'hidden']);
+  feed('mic-listening',3,'error',10,{text:"Hermes didn't answer"});paint();   // the same seq again from a poll
+  c.advance(3000);
+  for(const b of sent.filter(b=>b.at>ERROR_HOLD_MS))assert.equal(b.voice,'hidden',JSON.stringify(b));
+  assert.equal(sent.at(-1).indicator,'shown','the glyph is still drawn');
+});
+test('overlay ACK: a stale feed flips both surfaces to hidden and heartbeats stay hidden',()=>{
+  const {c,sent,feed,paint}=overlayRig();
+  feed('mic-recording',2,'thinking',9);paint();
+  assert.deepEqual([sent.at(-1).indicator,sent.at(-1).voice],['shown','shown']);
+  c.advance(STALE_MS+10);paint();c.advance(3000);
+  const late=sent.filter(b=>b.at>STALE_MS);assert.ok(late.length>=3);
+  for(const b of late)assert.deepEqual([b.indicator,b.voice],['hidden','hidden'],JSON.stringify(b));
+});
+test('overlay ACK: hidden document or a renderer that knows the display is asleep sends hidden',()=>{
+  let ok=true;const {c,sent,feed,paint}=overlayRig({visible:()=>ok});
+  feed('mic-listening',1,'wake',2);paint();assert.equal(sent.at(-1).voice,'shown');
+  ok=false;c.advance(ACTIVE_MS);
+  assert.deepEqual([sent.at(-1).indicator,sent.at(-1).voice],['hidden','hidden']);
+});
+test('overlay ACK: a malformed indicator keeps the glyph drawn but is never confirmed shown',()=>{
+  const {sent,feed,paint,o}=overlayRig();
+  feed('mic-listening',5);paint();assert.equal(sent.at(-1).indicator,'shown');
+  feed('camera',6);paint();
+  assert.deepEqual([sent.at(-1).indicator_seq,sent.at(-1).indicator],[6,'hidden']);assert.equal(o.surfaces().indicator,'hidden');
+  assert.equal(o.activity(),'armed','the glyph itself stays on glass');
 });

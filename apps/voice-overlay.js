@@ -7,6 +7,7 @@
  *   apply({indicator, voice, present, started})   every good feed reply (present=false: the image has no voice
  *                               fields; started: monotonic request start, older replies are dropped)
  *   activity()                  'listening' | 'thinking' | 'armed' | null  (the bridge polls faster while active)
+ *   surfaces()                  {indicator, voice}: 'shown' | 'cleared' | 'hidden', what the last render committed
  *
  * Paint discipline (GC520 zero-copy video shares the compositor): no element is animated while the layer is idle.
  * The meter runs a rAF loop only while samples are moving and stops at rest; the dots animate only while the
@@ -17,6 +18,7 @@ import {createLevelMeter,BARS} from './voice-level.js';
 export const STALE_MS=10000;   // no feed for this long: close the modal (control's ttl dead-man is out of reach)
 export const EXIT_MS=240;
 const SVG='http://www.w3.org/2000/svg';
+const LIVE=Object.freeze(['wake','listening','thinking','error']);   // states that need the modal on glass
 function micIcon(doc){
   const svg=doc.createElementNS(SVG,'svg');
   for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
@@ -43,7 +45,7 @@ export function createVoiceOverlay({host,reporter=null,now=()=>performance.now()
   const level=createLevelMeter();
   let indicator={kind:null,seq:null,valid:true},lastGood={kind:null},voice=null,lastFeed=now();
   let shownKey=null,glyphKey=null,speech={id:null,heard:false},error={key:null,since:null},exitTimer=null,holdTimer=null,staleTimer=null;
-  let looping=false,acked=null,disposed=false,present=false,newest=-Infinity;
+  let looping=false,acked=null,disposed=false,present=false,newest=-Infinity,last={indicator:'hidden',voice:'hidden'};
   function requestKey(v){return (v.request_id??'')+'|'+(v.seq??'');}
   function loop(t){
     if(disposed||!looping)return;
@@ -90,9 +92,20 @@ export function createVoiceOverlay({host,reporter=null,now=()=>performance.now()
       const done=()=>{exitTimer=null;if(modal.dataset.leaving){delete modal.dataset.leaving;modal.hidden=true;}};
       const ms=reducedMotion()?0:EXIT_MS;if(ms)exitTimer=setTimer(done,ms);else done();
     }
-    // ACK: only when what we drew changed; the reporter's heartbeat covers the rest
+    // ACK (contract 7.1): per-surface truth for exactly the seqs the feed named, never "the host is connected".
+    // A stale feed or a malformed object is 'hidden' (we cannot vouch for the current state); the error hold expiring
+    // turns the still-current error seq into 'hidden', and that re-commits below.
+    const indicatorStatus=stale||!indicator.valid?'hidden':indicator.kind
+      ?(g.shown&&g.kind===indicator.kind&&!glyph.hidden?'shown':'hidden')
+      :(glyph.hidden?'cleared':'hidden');
+    const modalOpen=!modal.hidden&&!modal.dataset.leaving;
+    const voiceStatus=stale||!voice?'hidden':LIVE.includes(voice.state)
+      ?(view.open&&modalOpen&&modal.dataset.mode===view.mode?'shown':'hidden')
+      :(!view.open&&!modalOpen?'cleared':'hidden');
     // control always sends a voice object (state idle when nothing is on): only a live state counts as active
-    const state={indicator_seq:indicator.seq,voice_seq:voice?.seq??null,active:g.shown||view.open||!!voice&&!['idle','answered'].includes(voice.state)};
+    const state={indicator_seq:indicator.seq,voice_seq:voice?.seq??null,indicator:indicatorStatus,voice:voiceStatus,
+      active:g.shown||view.open||!!voice&&LIVE.includes(voice.state)};
+    last={indicator:indicatorStatus,voice:voiceStatus};
     const ak=JSON.stringify([state,gk,view.open?view.key:null]);
     if(reporter&&present&&ak!==acked){acked=ak;reporter.committed(state);}
   }
@@ -112,6 +125,8 @@ export function createVoiceOverlay({host,reporter=null,now=()=>performance.now()
       return glyphKey?'armed':null;
     },
     render,
+    // What the overlay would ACK now, per surface (tests, debug).
+    surfaces(){return {...last};},
     dispose(){disposed=true;looping=false;clearTimer(exitTimer);clearTimer(holdTimer);clearTimer(staleTimer);reporter?.stop();host.replaceChildren();},
   };
 }
