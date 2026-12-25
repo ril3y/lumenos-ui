@@ -20,6 +20,7 @@ import io
 import json
 import re
 import sys
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -27,10 +28,14 @@ REPO = Path(__file__).resolve().parents[1]
 COMPONENT = 'ui'
 # Bump when the UI needs something new from the image (feed paths, server
 # behaviour, unit names, Cog features). The image declares what it supports.
-PLATFORM_API = 1
+# 3: face renderer (face_tag on /api/display, GET /api/face); tolerates an image without them.
+# 4: face pages, schedules and motion (face-pages spec 8.1): the renderer asks for ?schema=2 on /api/display and
+#    /api/face and runs the page rules itself (apps/face-rules.js). Against an API3 platform it still works: the
+#    query is ignored, schema 1 arrives and renders as one Home page with no rules.
+PLATFORM_API = 4
 WWW_FILES = ('index.html', 'app.js', 'theme.css', 'widgets.css', 'settings.html',
              'settings.js', 'gestures.js', 'debug.js')
-WWW_DIRS = {'apps': ('.js', '.css'), 'logos': ('.svg',), 'fonts': ('.ttf', '.txt')}
+WWW_DIRS = {'apps': ('.js', '.css'), 'logos': ('.svg',), 'fonts': ('.ttf', '.woff2', '.txt')}
 LIB_FILES = ('lumenos-ui-state.py', 'lumenos-conditions.py', 'lumenos-brief.py',
              'lumenos-push.py', 'lumenos-sources.py')
 LIB_DIRS = {'sources': ('.py',)}
@@ -68,6 +73,10 @@ def collect(repo=REPO):
 def build(version, out_dir, repo=REPO, source_commit=None):
     if not VERSION_RE.match(version):
         raise ValueError('version must be semver like 1.2.3 or 1.2.3-beta.1')
+    if source_commit is None:
+        try:source_commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True,timeout=5).strip()
+        except (OSError,subprocess.SubprocessError):raise ValueError('source_commit is required outside a Git checkout')from None
+    if not re.fullmatch(r'[0-9a-f]{40}',source_commit):raise ValueError('source_commit must be a full Git commit')
     files = collect(repo)
     raw = io.BytesIO()
     entries = []

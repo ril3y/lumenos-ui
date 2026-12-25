@@ -1,0 +1,77 @@
+/* Owner-placed face (spec 6). Active only under :root[data-face], which apps/face.js sets at boot (DEFAULT
+   until a server face arrives) in the mirror layout only: the immersive display style has no --u canvas, so
+   the face parks there and today's header/footer show (face.js layout). Boxes are laid out in canvas px through --u, like idle.css, so the panel
+   and every preview share one coordinate system. The DEFAULT face reproduces the legacy layout exactly:
+   stack boxes use display:contents layers so each widget stays a direct flex item, as in .now/.wx-col/.band-bottom.
+   Runtime animation is opacity only (GC600 budget, spec 9); hidden layers and boxes stop compositing. */
+:root[data-face] .screen > header,:root[data-face] #legacyFooter { display: none; }
+:root[data-face] .screen > .face-box {
+  position: absolute; left: calc(var(--bx) * var(--u)); top: calc(var(--by) * var(--u)); right: auto; bottom: auto;
+  width: calc(var(--bw) * var(--u)); height: calc(var(--bh) * var(--u)); margin: 0;
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left;
+  transition: opacity var(--fade-ms, 0ms) linear;
+}
+:root[data-face] .screen > .face-box[data-align="center"] { align-items: center; text-align: center; }
+:root[data-face] .screen > .face-box[data-align="end"] { align-items: flex-end; text-align: right; }
+:root[data-face] .face-box[data-mode="stack"] > .face-app { display: contents; }
+:root[data-face] .face-box > .face-app[hidden] { display: none; }
+:root[data-face] .face-box > .face-app:first-child > :first-child { margin-top: 0; }
+
+/* Presence fades: --fade-ms is fadeInMs when showing, fadeOutMs when hiding; .gone after a fade-out ends. */
+:root[data-face] .screen > .face-box:not(.shown) { opacity: 0; }
+:root[data-face] .screen > .face-box.gone { visibility: hidden; }
+/* Foreground yield: boxes under the current Main lane fade out over 300 ms, then stop compositing. */
+:root[data-face] .screen > .face-box.yield { opacity: 0; visibility: hidden; transition: opacity 300ms linear, visibility 0s linear 300ms; }
+:root[data-face][data-legacy-cards="shown"] .face-app[data-app="wordmark"] { display: none; }
+
+/* Pages (face-pages spec 2): a page change cross-fades the box layer. The leaving page is an inert copy
+   (.face-ghost, no ids or data-box) fading out over --page-ms while the entering boxes fade in; then it is removed. */
+:root[data-face] .screen > .face-box.face-ghost { pointer-events: none; }
+:root[data-face] .screen > .face-box.face-ghost.leaving { opacity: 0; transition: opacity var(--page-ms, 600ms) linear; }
+/* Schedule sleep hides the face boxes only (never awake/quiet): agent cards, toasts and the Stage bar still show. */
+:root[data-face][data-face-asleep] .screen > .face-box { opacity: 0; visibility: hidden; transition: opacity 600ms linear, visibility 0s linear 600ms; }
+
+/* Cycle: the apps share one cell and crossfade on opacity; inactive layers are visibility:hidden. */
+:root[data-face] .screen > .face-box[data-mode="cycle"] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: start; }
+:root[data-face] .face-box[data-mode="cycle"] > .face-app { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: stretch; min-width: 0;
+  opacity: 0; transition: opacity var(--xfade, 0ms) linear; }
+:root[data-face] .face-box[data-mode="cycle"][data-align="center"] > .face-app { align-items: center; }
+:root[data-face] .face-box[data-mode="cycle"][data-align="end"] > .face-app { align-items: flex-end; }
+:root[data-face] .face-box[data-mode="cycle"] > .face-app.on { opacity: 1; }
+:root[data-face] .face-box[data-mode="cycle"] > .face-app.off { visibility: hidden; }
+
+/* App options (catalog opts as data attributes; tick() and renderForecast read the rest). */
+:root[data-face] .face-app[data-app="clock"][data-size="hero"] .clock { font-size: var(--hero); }
+:root[data-face] .face-app[data-app="clock"][data-size="title"] .clock { font-size: calc(64 * var(--u)); }
+:root[data-face] .face-app[data-app="weather-now"][data-show-range="false"] .wx-range { display: none; }
+:root[data-face] .face-app[data-app="weather-now"][data-show-description="false"] .weather > :not(.temp) { display: none; }
+:root[data-face] .face-app[data-app="weather-now"][data-show-description="false"] .weather .temp { margin-bottom: 0; }
+:root[data-face] .face-app[data-app="tides"][data-show-curve="false"] .tide svg { display: none; }
+:root[data-face] .face-box .forecast-strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+:root[data-face] .face-box .brief { -webkit-line-clamp: var(--lines, 2); }
+/* The wordmark fills its box, centred; drop-shadow and the onwake/always/never opacity rules are unchanged. */
+:root[data-face] .face-box .logo { position: static; left: auto; top: auto; transform: none; align-self: stretch;
+  width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+
+/* Legacy pushed cards ride with the agent-main slot. */
+:root[data-face][data-layout="mirror"] .cards { left: calc(var(--main-x, 60) * var(--u)); top: calc(var(--main-y, 440) * var(--u));
+  right: auto; width: calc(var(--main-w, 960) * var(--u)); height: calc(var(--main-h, 1000) * var(--u)); }
+
+/* Optional mirror-safe tint: one static layer under all content (luminance x alpha <= 0.004, server-enforced). */
+.face-tint { position: absolute; inset: 0; z-index: -1; background: var(--face-tint, transparent); pointer-events: none; }
+.face-tint[hidden],.face-unplaced[hidden] { display: none; }
+
+/* Theme presets/custom: colour tokens only; preset "scene" sets none, so [data-scene] stays in charge. */
+:root[data-face-colors] .screen,:root[data-face-colors] .typed-display { --ink: var(--face-ink); --muted: var(--face-soft); --soft: var(--face-soft); --accent: var(--face-accent); }
+:root[data-face-colors] body { color: var(--face-ink); }
+
+/* Stage bar (spec 6.4): clock and temperature by role, at today's 30 px top and 140 px height, whatever
+   the owner moved. It reuses the .clock/.weather rules so Stage looks as it did. */
+.stage-bar { display: none; }
+:root[data-face][data-display-mode="stage"] .screen > .stage-bar { display: flex; position: absolute; left: var(--m, 60px); right: var(--m, 60px);
+  top: 30px; height: 140px; z-index: 101; justify-content: space-between; align-items: center; }
+.stage-bar > span { display: flex; flex-direction: column; min-width: 0; }
+.stage-bar > .stage-temp { align-items: flex-end; text-align: right; }
+.stage-bar [hidden] { display: none; }
+/* Stage hides every box (after the mode rules, which it must beat). */
+:root[data-face][data-display-mode="stage"] .screen > .face-box[data-box],:root[data-face][data-display-mode="stage"] .screen > .face-ghost { display: none; }

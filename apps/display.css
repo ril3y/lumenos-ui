@@ -1,0 +1,248 @@
+/* Image-owned display styling; agents supply no CSS. */
+.typed-display { box-sizing:border-box; color:#f6f6f6; background:#080b10; font-family:system-ui,sans-serif; padding:clamp(20px,4vw,64px); height:100dvh; display:flex; flex-direction:column; gap:24px; overflow:auto; }
+.typed-display[hidden] { display:none; }
+.typed-display * { box-sizing:border-box; }
+.display-head { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; border-bottom:1px solid #536071; padding-bottom:24px; }
+.display-head h2 { font-size:clamp(28px,3.7vw,52px); line-height:1.15; margin:8px 0; overflow-wrap:anywhere; }
+.display-publisher,.display-source,.display-item-meta { color:#c2ccdb; font-size:clamp(17px,2vw,25px); margin:0; overflow-wrap:anywhere; }
+.typed-display .platform-button { flex-shrink:0; background:#1a2635; color:#fff; border:1px solid #8295ae; border-radius:10px; padding:12px 20px; font:inherit; font-size:20px; min-height:48px; cursor:pointer; }
+.typed-display .platform-button:focus-visible { outline:3px solid #a7d8ff; outline-offset:4px; }
+.typed-display .platform-button:disabled { color:#aeb8c6; border-color:#536071; cursor:default; }
+.display-body { flex:1; min-height:0; font-size:clamp(24px,3vw,40px); line-height:1.45; overflow-wrap:anywhere; }
+.display-body p { margin:0 0 20px; white-space:pre-wrap; }
+.display-body h3 { font-size:clamp(25px,3.2vw,44px); line-height:1.2; margin:0 0 16px; }
+.display-list { display:grid; gap:32px; }
+.display-list-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:24px; padding-bottom:24px; border-bottom:1px solid #39485b; }
+.display-list-copy { min-width:0; }
+.display-list-copy p:not(.display-item-meta) { font-size:clamp(21px,2.6vw,34px); }
+.display-link { margin:0; width:clamp(144px,20vw,224px); }
+.display-link svg { display:block; width:100%; height:auto; }
+.display-link figcaption { color:#c2ccdb; font-size:16px; margin-top:8px; overflow-wrap:anywhere; }
+.display-picture { margin:0; height:100%; min-height:120px; }
+.display-image { width:100%; max-height:65dvh; object-fit:contain; }
+.display-image.fit-cover { object-fit:cover; }
+.display-picture figcaption { font-size:24px; color:#c2ccdb; }
+.display-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:clamp(20px,2.5vw,34px); }
+.display-table th,.display-table td { padding:16px; border-bottom:1px solid #536071; vertical-align:top; text-align:left; }
+.display-table th { color:#c2ccdb; }
+.display-unavailable,.display-notice { border:1px solid #8295ae; border-radius:12px; padding:24px; }
+.display-notice.level-warning { border-color:#f0c56b; }
+.display-footer { display:flex; gap:20px; justify-content:space-between; align-items:center; padding-top:16px; border-top:1px solid #536071; }
+.display-counter { font-size:20px; color:#c2ccdb; }
+.display-status { margin:0; font-size:20px; color:#c2ccdb; }
+@media(max-height:760px) { .typed-display { gap:16px; padding:24px; } .display-head { padding-bottom:16px; } .display-list { gap:16px; } }
+@media(max-width:650px) { .display-list-item { grid-template-columns:minmax(0,1fr); } .display-link { width:144px; } }
+
+/* Approved physical canvas tokens. Smaller preview viewports reflow; no type
+   below the 28 px reading floor on the 1080x1920 Mirror canvas. */
+.typed-display { background:#000; --type-display:150px; --type-hero:120px; --type-title:64px; --type-glance:48px; --type-read:36px; --type-meta:28px; }
+.display-context { display:none; }
+@media(min-width:900px) and (min-height:1400px) {
+  .typed-display { position:fixed; inset:0; z-index:100; padding:200px 60px 60px; gap:24px; }
+  .display-context { display:flex; position:absolute; top:60px; left:60px; right:60px; justify-content:space-between; align-items:center; height:100px; font-size:var(--type-title); }
+  .display-context span:last-child { font-size:var(--type-glance); }
+  .display-head h2 { font-size:var(--type-title); }
+  .display-publisher,.display-source,.display-item-meta,.display-qr figcaption,.display-link figcaption,.display-counter,.display-status,.typed-display .platform-button { font-size:var(--type-meta); }
+  .display-body,.display-list-copy p:not(.display-item-meta),.display-body h3 { font-size:var(--type-glance); }
+  .typed-display[data-size=read] .display-body,.typed-display[data-size=read] .display-list-copy p:not(.display-item-meta),.typed-display[data-size=read] .display-body h3 { font-size:var(--type-read); }
+  .display-table { font-size:var(--type-read); }
+  .display-picture figcaption { font-size:var(--type-read); }
+  .display-link { width:160px; }
+}
+
+/* Owner-chosen reading scale. Tokens never change to make content fit. */
+:root { --text-scale:1; }
+:root,.typed-display { --type-display:calc(150px * var(--text-scale)); --type-hero:calc(120px * var(--text-scale)); --type-title:calc(64px * var(--text-scale)); --type-glance:calc(48px * var(--text-scale)); --type-read:calc(36px * var(--text-scale)); --type-meta:calc(28px * var(--text-scale)); }
+.typed-display { --cell-lines:3; }
+.typed-display .display-head>div { min-width:0; flex:1; }
+.typed-display .display-head h2 { font-size:var(--type-title); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.typed-display .display-publisher,.typed-display .display-source,.typed-display .display-item-meta,.typed-display .display-link figcaption,.typed-display .display-counter,.typed-display .display-status,.typed-display .platform-button { font-size:var(--type-meta); }
+.typed-display .display-publisher,.typed-display .display-source,.typed-display .display-item-meta { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.typed-display .display-body,.typed-display .display-body h3,.typed-display .display-list-copy p:not(.display-item-meta) { font-size:var(--type-glance); }
+.typed-display[data-size=read] .display-body,.typed-display[data-size=read] .display-body h3,.typed-display[data-size=read] .display-list-copy p:not(.display-item-meta) { font-size:var(--type-read); }
+.typed-display .display-table { font-size:inherit; }
+.typed-display .display-picture figcaption { font-size:var(--type-read); }
+.typed-display .display-list-copy h3,.typed-display .display-subtitle,.typed-display .display-cell,.typed-display .display-unavailable { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.typed-display td .display-cell { -webkit-line-clamp:var(--cell-lines); }
+.typed-display .display-list-copy p.display-item-meta { margin-bottom:0; }
+.typed-display .display-context>span { min-width:0; max-width:64%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.typed-display .display-context>span:first-child { max-width:34%; }
+@media(max-width:650px),(max-height:1399px) {
+  .typed-display { --cell-lines:1; gap:16px; }
+  .typed-display .display-head h2 { -webkit-line-clamp:1; }
+  .typed-display .display-list-item { grid-template-columns:minmax(0,1fr) 120px; gap:16px; }
+  .typed-display .display-list-copy h3,.typed-display .display-subtitle { -webkit-line-clamp:1; }
+  .typed-display .display-link { width:120px; }
+  .typed-display .display-link figcaption { display:none; }
+  .typed-display .display-table th,.typed-display .display-table td { padding:8px; }
+}
+
+.typed-display .display-picture { height:100%; min-height:0; display:flex; flex-direction:column; gap:16px; }
+.typed-display .display-image { min-height:0; height:0; flex:1; max-height:none; }
+.typed-display .display-picture figcaption { flex-shrink:0; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.typed-display .display-list-visuals { display:flex; flex-direction:column; gap:16px; align-items:flex-end; }
+.typed-display .display-list-visuals .display-picture { width:160px; height:120px; flex-shrink:0; }
+@media(max-width:650px),(max-height:1399px) { .typed-display .display-list-visuals .display-picture { width:120px; height:100px; } }
+/* Author display styles must never override the semantic hidden state. */
+.typed-display [hidden] { display:none !important; }
+
+/* Ambient placement is transparent outside its bounded cards. */
+.display-surface { position:fixed; inset:0; z-index:100; pointer-events:none; background:transparent; }
+.display-surface[hidden],.display-surface [hidden] { display:none !important; }
+.display-placement-lane { position:absolute; left:var(--lane-left); top:var(--lane-top); width:var(--lane-width); height:var(--lane-height); display:flex; flex-direction:column; gap:16px; align-items:flex-start; }
+.display-surface[data-mode=stage] .display-placement-lane { inset:0; width:100%; height:100%; }
+.display-window { pointer-events:auto; }
+.typed-display[data-placement=card],.typed-display[data-placement=toast],.typed-display[data-placement=half] { position:relative; inset:auto; width:var(--window-width); height:var(--window-height); flex-shrink:0; padding:16px; gap:12px; border:1px solid #536071; border-radius:16px; background:#000; overflow:hidden; }
+.typed-display[data-placement=toast] { align-self:flex-end; }
+.typed-display:not([data-placement=stage]) .display-context { display:none; }
+.typed-display:not([data-placement=stage]) .display-head { padding-bottom:8px; gap:16px; }
+.typed-display:not([data-placement=stage]) .display-head h2 { font-size:var(--type-read); -webkit-line-clamp:1; margin:4px 0; }
+.typed-display:not([data-placement=stage]) .display-source { display:none; }
+
+.typed-display:not([data-placement=stage]) .display-footer { padding-top:8px; gap:12px; }
+.typed-display:not([data-placement=stage]) .platform-button { padding:8px 12px; }
+.typed-display:not([data-placement=stage]) .display-list-visuals .display-picture { height:100px; width:120px; }
+.typed-display:not([data-placement=stage]) .display-link { width:120px; }
+.typed-display:not([data-placement=stage]) .display-link figcaption { display:none; }
+.typed-display:not([data-placement=stage]) .display-list-item { grid-template-columns:minmax(0,1fr) 120px; gap:16px; padding-bottom:8px; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-subtitle,.typed-display[data-compact=true]:not([data-placement=stage]) .display-item-meta,.typed-display[data-compact=true]:not([data-placement=stage]) .display-list-visuals .display-picture { display:none; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-list-copy h3 { -webkit-line-clamp:1; }
+.typed-display:not([data-placement=stage]) .display-notice { padding:8px; }
+.typed-display:not([data-placement=stage]) .display-unavailable { padding:8px; }
+.typed-display:not([data-placement=stage]) .display-table th,.typed-display:not([data-placement=stage]) .display-table td { padding:8px; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table th .display-cell { -webkit-line-clamp:1; }
+
+.typed-display:not([data-placement=stage]) .display-body>p:last-child { margin-bottom:0; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table { line-height:1.2; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table th { font-size:var(--type-meta); }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-table th,.typed-display[data-compact=true]:not([data-placement=stage]) .display-table td { padding:4px; }
+/* A short toast has one close action; it does not reserve a full card heading. */
+.typed-display[data-placement=toast] { padding:12px; gap:8px; }
+.typed-display[data-placement=toast] .display-head { padding-bottom:0; border:0; }
+.typed-display[data-placement=toast] .display-head h2 { display:none; }
+.typed-display[data-placement=toast] .display-notice { border:0; padding:0; }
+.typed-display[data-placement=toast] .platform-button { padding:4px 8px; }
+.typed-display[data-placement=stage] { width:100%; height:100dvh; flex-shrink:0; }
+
+/* ── Mirror voice (2026-12-21 polish) ─────────────────────────────────────────
+   On the glass, black is mirror and every lit pixel is a statement. Cards are type
+   on black, set in Manrope on the brief's ladder: no boxes, rules or touch controls
+   (there is no touch). A hairline at the top shows how long the card has left; dots
+   show pages, which advance on their own. Owner dismissal stays on the button/voice. */
+@font-face { font-family:"Manrope"; font-style:normal; font-weight:200 800; font-display:block;
+  src:url("../fonts/manrope-latin.woff2") format("woff2"); } /* bundled first: reproducible metrics */
+.typed-display { font-family:"Manrope",system-ui,sans-serif; color:var(--face-ink,#f4f2ee); --muted:var(--face-soft,#a9a6a0); --accent:var(--face-accent,#c1f3e2);
+  font-feature-settings:"tnum" 0; -webkit-font-smoothing:antialiased; }
+.typed-display ::selection { background:#c1f3e2; color:#000; }
+/* No touch: controls exist for keyboard/dev only and never draw on the glass. */
+/* There is no touch: Close/Previous/Next stay in the DOM for keyboard and remote use but draw
+   nothing on the glass until focused. The page counter is read by assistive tech, not shown. */
+.typed-display { position:relative; }
+.typed-display .display-head .platform-button { position:absolute; top:0; right:0; opacity:0; }
+.typed-display .display-footer { position:relative; }
+.typed-display .display-footer .platform-button { position:absolute; bottom:0; opacity:0; }
+.typed-display .display-footer .platform-button:first-child { right:120px; }
+.typed-display .display-footer .platform-button:last-child { right:0; }
+.typed-display .platform-button:focus-visible { opacity:1; }
+.typed-display .display-counter { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
+/* Ambient windows: content-sized, unboxed, aligned to the 60 px margin. */
+.typed-display[data-placement=card],.typed-display[data-placement=half],.typed-display[data-placement=toast] {
+  border:0; border-radius:0; background:#000; padding:22px 0 4px; gap:16px; }
+.typed-display:not([data-placement=stage]) .display-head { border:0; padding:0; }
+.typed-display:not([data-placement=stage]) .display-head h2 { font-size:var(--type-glance); font-weight:650; line-height:1.15;
+  letter-spacing:-.01em; -webkit-line-clamp:2; margin:0; text-wrap:balance; }
+.typed-display[data-size=read]:not([data-placement=stage]) .display-head h2 { font-size:var(--type-glance); }
+.typed-display .display-publisher:empty { display:none; }
+.typed-display:not([data-placement=stage]) .display-source { display:block; color:var(--muted); font-size:var(--type-meta); margin-top:10px; }
+
+/* Lifetime hairline: full when the card arrives, gone when it leaves. */
+.display-lifetime { position:absolute; top:0; left:0; height:3px; width:100%; background:rgb(193 243 226 / .22); pointer-events:none; }
+.display-lifetime::after { content:""; position:absolute; inset:0; background:var(--accent);
+  transform-origin:left; transform:scaleX(var(--lifetime,1)); transition:transform 1s linear; }
+.typed-display[data-placement=stage] .display-lifetime { top:184px; left:60px; width:calc(100% - 120px); }
+
+/* Lists: one quiet column of headlines; spacing, not rules, separates them. */
+.typed-display .display-list { gap:30px; }
+.typed-display .display-list-item,.typed-display:not([data-placement=stage]) .display-list-item { border:0; padding:0; gap:28px; align-items:start; }
+.typed-display .display-list-copy h3 { font-weight:550; line-height:1.18; margin:0; text-wrap:pretty; }
+.typed-display .display-item-meta,.typed-display .display-subtitle { color:var(--muted); margin-top:6px; }
+.typed-display .display-subtitle { font-weight:400; }
+.typed-display .display-link figcaption { color:var(--muted); }
+.typed-display .display-qr { border-radius:6px; }
+
+/* Text and tables. */
+.typed-display .display-body { line-height:1.32; font-weight:450; }
+.typed-display .display-table th,.typed-display .display-table td { border:0; padding:10px 24px 10px 0; }
+.typed-display .display-table th { color:var(--muted); font-weight:600; font-size:var(--type-meta); letter-spacing:.02em; }
+.typed-display .display-table tbody tr+tr td { border-top:1px solid #262626; }
+.typed-display .display-table td { font-variant-numeric:tabular-nums; }
+.typed-display .display-unavailable { border:0; padding:0; color:var(--muted); font-size:var(--type-read); }
+
+/* Footer: page dots only, and only when there is more than one page. */
+.typed-display .display-footer,.typed-display:not([data-placement=stage]) .display-footer { border:0; padding:4px 0 0; justify-content:flex-start; }
+.typed-display .display-footer[data-pages="1"] { display:none; }
+.display-dots { display:flex; gap:14px; }
+.display-dots i { width:12px; height:12px; border-radius:50%; background:#5a5852; transition:background .4s ease-out; }
+.display-dots i.on { background:var(--face-ink,#f4f2ee); }
+
+/* Toast: a single line of news in the toast lane, right-aligned, led by a sea-glass mark. */
+.typed-display[data-placement=toast] { padding:24px 0 0; gap:0; align-items:flex-end; text-align:right; }
+/* Toasts and notifications draw no heading, but the head stays in the layout at zero height so
+   its Close button remains focusable (revealed on focus). */
+.typed-display[data-placement=toast] .display-head { height:0; min-height:0; margin:0; overflow:visible; }
+.typed-display[data-placement=toast] .display-head>div { display:none; }
+.typed-display[data-placement=toast] .display-notice { border:0; padding:0; margin:0; font-size:var(--type-read); font-weight:550;
+  line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; text-wrap:balance; }
+.typed-display[data-placement=toast] .display-notice::before { content:""; display:inline-block; width:14px; height:14px; margin:0 16px 4px 0;
+  border-radius:50%; background:var(--accent); vertical-align:middle; }
+.typed-display[data-placement=toast] .display-notice.level-warning::before { background:#ebbd87; }
+.typed-display[data-placement=toast] .display-lifetime { left:auto; right:0; }
+.typed-display[data-placement=toast] .display-lifetime::after { transform-origin:right; }
+
+/* Arrival: a short rise and fade (workout-safe, no zoom or flash). */
+@keyframes display-arrive { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+.typed-display:not([hidden]) { animation:display-arrive .45s cubic-bezier(.16,1,.3,1) both; }
+@media (prefers-reduced-motion:reduce) { .typed-display:not([hidden]) { animation:none; } .display-lifetime::after { transition:none; } }
+/* A notification never pages: in any placement it is clamped (full text belongs in a card). */
+.typed-display .display-notice { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
+/* A notification carries no title of its own outside the Stage. */
+.typed-display[data-type=notify]:not([data-placement=stage]) .display-head { height:0; min-height:0; margin:0; overflow:visible; }
+.typed-display[data-type=notify]:not([data-placement=stage]) .display-head>div { display:none; }
+.typed-display .platform-button:focus-visible { opacity:1; z-index:1; background:#000; }
+/* Pictures need the height: their card title stays on one line. */
+.typed-display[data-type=image]:not([data-placement=stage]) .display-head h2,.typed-display[data-type=gallery]:not([data-placement=stage]) .display-head h2 { -webkit-line-clamp:1; }
+.typed-display[data-compact=true]:not([data-placement=stage]) .display-source { display:none; }
+
+/* Regions-v2: one foreground and a separately reserved, bounded toast lane. */
+.display-surface[data-layout=regions-v2] .display-placement-lane {inset:auto;left:var(--lane-left);top:var(--lane-top);width:var(--lane-width);height:var(--lane-height);}
+.display-surface[data-layout=regions-v2] .display-toast-lane {position:absolute;left:var(--lane-left);top:var(--toast-top);width:var(--lane-width);height:var(--toast-height);display:flex;flex-direction:column;gap:12px;align-items:flex-end;}
+.display-surface[data-layout=regions-v2] .typed-display {position:relative;inset:auto;width:var(--window-width);height:var(--window-height);overflow:hidden;}
+.display-surface[data-layout=regions-v2] .display-context {display:none;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=stage] {padding:22px 0 4px;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=stage] .display-lifetime {top:0;left:0;width:100%;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--toast-lines,1);overflow:hidden;}
+[data-display-mode=stage][data-layout=mirror] .band-bottom {visibility:hidden;}
+[data-display-mode=stage][data-layout=mirror] .screen>header {z-index:101;top:30px;height:140px;align-items:center;}
+[data-display-mode=stage][data-layout=mirror] .clock {font-size:calc(64px * var(--text-scale,1));}
+[data-display-mode=stage][data-layout=mirror] .greeting,[data-display-mode=stage][data-layout=mirror] .date,[data-display-mode=stage][data-layout=mirror] .brief,[data-display-mode=stage][data-layout=mirror] .wx-range {display:none;}
+[data-display-mode=stage][data-layout=mirror] .weather>span:not(.temp) {display:none;}
+[data-display-mode=stage][data-layout=mirror] .weather .temp {font-size:calc(48px * var(--text-scale,1));margin:0;}
+
+.display-surface[data-layout=regions-v2] .typed-display[data-compact=true] {--cell-lines:1;}
+.display-surface[data-layout=regions-v2] .display-body {width:100%;min-width:0;}
+/* Keep the accent out of the text line: otherwise a long unbroken token can
+   wrap after the inline dot and a one-line clamp displays only the dot. */
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {position:relative;padding-left:30px;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice::before {position:absolute;left:0;top:.35em;margin:0;}
+
+[data-display-foreground=true] #cards,[data-display-foreground=true] #logo {visibility:hidden;}
+
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {line-height:1.4;}
+
+/* Brief toast lane: cols 6–12, y460–700 on the physical panel. */
+.display-surface[data-layout=regions-v2] .display-toast-lane {left:var(--toast-left);width:var(--toast-width);gap:8px;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] {padding:8px 0 0;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {display:flex;align-items:flex-start;gap:16px;width:fit-content;max-width:100%;margin-left:auto;padding:0;overflow:visible;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice::before {position:static;flex:0 0 14px;margin:.45em 0 0;}
+.display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice-text {min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--toast-lines,1);overflow:hidden;overflow-wrap:anywhere;}

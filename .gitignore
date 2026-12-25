@@ -6,3 +6,4 @@ cards.json
 card-assets/
 __pycache__/
 dist/
+build/qr-vendor/

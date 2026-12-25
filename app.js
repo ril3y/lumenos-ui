@@ -11,10 +11,12 @@
  *   ./cards.json       {cards:[{id,title,markdown,expires}]}  <- lumenos-push.py (other services push text)
  */
 "use strict";
+import {createDisplayBridge} from "./apps/display-bridge.js";
 import {createAppShell} from "./apps/shell.js";
 import {Icon, el} from "./apps/components.js";
 import {renderMarkdown, liveCards} from "./apps/markdown.js";
 import {forecastView} from "./apps/weather.js";
+import {createFace,formatTime,formatDate} from "./apps/face.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -31,6 +33,19 @@ let manualUntil = 0;        // epoch ms: suspend auto after a manual action
 const apps = createAppShell({fullHost:byId("fullApp"),onScene:cycle,
   onSettings:()=>{ location.href="settings.html"; }});
 apps.mountHome({weather:byId("weather"),tides:byId("tideWidget")});
+const agentHost=byId('agentDisplay');let displayBridge;
+let face=null;
+const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>displayBridge?.dismiss(publisher,id),onGeometry:(g)=>face?.onGeometry(g)});
+/* Owner-placed face (apps/face.js): DEFAULT until the image serves one; an invalid face also renders DEFAULT. */
+face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
+let savedSettings=null;
+displayBridge=createDisplayBridge({surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+  onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
+  if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
+    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
+  }
+}});
+
 
 /* Quiet hours (downtime) — read from Settings (localStorage in preview). During
    the window the display stays dark and motion must not wake it. On the real
@@ -46,14 +61,17 @@ function greetingFor(h) {
   return "Good night";
 }
 function tick() {
+  agentDisplay.tick();
   const d = new Date();
   const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, "0");
   const t = `${(h % 12) || 12}:${m}`;
-  for(const [id,text] of [["clock",t],["sleepClock",t],["greeting",greetingFor(h)],
-    ["date",d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})]]){
+  for(const [id,text] of [["clock",formatTime(d,face.clockFormat())],["sleepClock",t],["greeting",greetingFor(h)],
+    ["date",formatDate(d,face.dateStyle())]]){
     const node=byId(id);if(node.textContent!==text)node.textContent=text;
   }
+  face.tick(d);
+  agentDisplay.setContext({clock:t,weather:byId('weather').textContent.includes('unavailable')?'Weather unavailable':byId('weather').textContent.trim()});
 }
 
 /* ---------- ambient AI briefing (local LLM via lumenos-brief.py) ---------- */
@@ -62,6 +80,7 @@ async function pollBrief() {
   const el = byId("brief");
   if (b && b.ok && b.text) { el.textContent = b.text; el.classList.add("show"); }
   else { el.classList.remove("show"); }
+  fitFooter();
 }
 
 /* ---------- scene ---------- */
@@ -87,8 +106,11 @@ function setAwake(awake) {
   if (awake && !wasAwake) greetWordmark();   // show the wordmark briefly on wake
   wasAwake = awake;
 }
+/* A server face's wordmark option supersedes settings.wordmark (spec 6.6, D8); without one, legacy behaviour. */
+function wordmarkMode() { return face.wordmark() ?? ({...readSettings(),...(savedSettings||{})}.wordmark || "onwake"); }
+function wordmarkSetting() { root.setAttribute("data-wordmark", wordmarkMode()); }
 function greetWordmark() {
-  if ((readSettings().wordmark || "onwake") !== "onwake") return;
+  if (wordmarkMode() !== "onwake") return;
   root.classList.add("greet");
   clearTimeout(greetTimer);
   greetTimer = setTimeout(() => root.classList.remove("greet"), 3500);
@@ -96,6 +118,7 @@ function greetWordmark() {
 
 /* ---------- manual override (preview / at-mirror) ---------- */
 function cycle(dir) {
+  if(!agentHost.hidden){agentDisplay.next(dir);return;}
   const state=apps.store.snapshot();
   if(!state.awake||state.quiet)return false;
   if(apps.navigateApp(dir))return true;
@@ -109,6 +132,7 @@ function cycle(dir) {
 window.lumenos = { cycle, apps, scenes: SCENES, get current() { return current; } };
 window.addEventListener("keydown", (e) => {
   if(e.target.closest?.("input,textarea,select,button,[contenteditable=true]"))return;
+  if (e.key === "Escape"&&!agentHost.hidden){agentDisplay.close();return;}
   if (e.key === "ArrowRight") cycle(1);
   else if (e.key === "ArrowLeft") cycle(-1);
 });
@@ -131,8 +155,8 @@ async function getJSON(url) {
 
 async function pollState() {
   const st = await getJSON("state.json");
-  const set = readSettings();
-  apps.updateSettings(set);apps.updateState(st);
+  const set = {...readSettings(),...(savedSettings||{})};
+  apps.updateSettings(set);apps.updateState(st);renderForecast();fitFooter();
   const state=apps.store.snapshot();
   auto = !SCENES.includes(set.sceneMode) && (state.sensors.status==="unavailable" || st.auto!==false);
   if(SCENES.includes(set.sceneMode))applyScene(set.sceneMode);
@@ -141,7 +165,8 @@ async function pollState() {
   const q={active:state.quiet,nightClock:set.quietHours?.nightClock===true,until:set.quietHours?.end};
   document.body.classList.toggle("quiet-dark", q.active && !q.nightClock);
   root.setAttribute("data-layout", set.displayStyle || "mirror");  // mirror (sparse/transparent) vs immersive
-  root.setAttribute("data-wordmark", set.wordmark || "onwake");
+  face.layout(); fitFooter();            // the face places widgets in mirror only; immersive parks it (apps/face.js layout)
+  wordmarkSetting();
   setAwake(state.awake);
   updateChip(st, q);
 }
@@ -166,26 +191,51 @@ function updateChip(st, q) {
    the page at once (see cycle) and holds it for PAGE_HOLD_SECONDS before the timer resumes. */
 const PAGE_SECONDS = 20, PAGE_HOLD_SECONDS = 60;
 let cards = [], pages = [], pageId = null, pageKey = "", pageHeldUntil = 0;
-function weatherPage() {
-  const days = forecastView(apps.store.snapshot());
-  if (!days.length) return null;
-  return {id: "builtin:weather", title: "Weather", image: null, markdown: ["| Day | High | Low | Conditions | Rain |", "|:--|--:|--:|:--|--:|",
-    ...days.map((d) => `| ${d.day} | ${d.high} | ${d.low} | ${[d.icon, d.description.replace(/[|\\[\]*_`~]/g, " ")].filter(Boolean).join(" ")} | ${d.rain} |`)].join("\n")};
-}
 function pageIndex() { return Math.max(0, pages.findIndex((page) => page.id === pageId)); }
 function showPage() {
   const host = byId("cards");
-  if (!pages.length) { host.hidden = true; host.replaceChildren(); return; }
+  if (!pages.length) { host.hidden = true; host.replaceChildren(); root.removeAttribute("data-legacy-cards"); return; }
   const index = pageIndex(), page = pages[index];
   host.replaceChildren(...[
     page.title || page.image ? el("div", {class:"card-title"}, [page.image ? el("img", {src:page.image, alt:""}) : null, page.title]) : null,
     el("div", {class:"card-body"}, renderMarkdown(page.markdown, page.thumbs)),
     pages.length > 1 ? el("div", {class:"card-count"}, pages.map((_, i) => el("span", {class: i === index ? "on" : null}))) : null,
   ].filter(Boolean));
-  host.hidden = false;
+  host.hidden = false; root.setAttribute("data-legacy-cards", "shown");
+}
+/* The forecast lives in the bottom band (layout brief §5), not as a page in the middle field,
+   which stays dark so the mirror is a mirror. Today's high/low sits under the temperature. */
+let forecastKey = "";
+function renderForecast() {
+  const all = forecastView(apps.store.snapshot()), days = all.slice(0, face.forecastDays()), key = JSON.stringify(days);
+  if (key === forecastKey) return;
+  forecastKey = key;
+  byId("forecast").replaceChildren(...days.map((d) => el("div", {class:"fc-day"}, [
+    el("span", {class:"fc-name"}, d.day), el("span", {class:"fc-icon", "aria-hidden":"true"}, d.icon),
+    el("span", {class:"fc-high"}, d.high), el("span", {class:"fc-low"}, d.low)])));
+  const today = all.find((d) => d.day === "Today");
+  byId("wxRange").textContent = today ? `H ${today.high}  L ${today.low}` : "";
+}
+/* Keep the footer inside its band: step through the fit levels in idle.css until it fits. Under a face
+   (always, once app.js has booted) the face fits every container instead: see apps/face.js fit(). */
+let fitKey = "";
+function fitFooter() {
+  if (face.plan) { face.fit([forecastKey, byId("tideWidget").textContent, byId("brief").textContent].join("|")); return; }
+  const band = document.querySelector(".band-bottom");
+  if (!band || !band.clientHeight) return;
+  const key = [forecastKey, byId("tideWidget").textContent, root.getAttribute("data-text-scale"), innerWidth, innerHeight].join("|");
+  if (key === fitKey) return;
+  fitKey = key;
+  for (let level = 0; level <= 7; level++) {
+    if (level) band.setAttribute("data-fit", String(level)); else band.removeAttribute("data-fit");
+    const box = band.getBoundingClientRect();
+    const parts = [...band.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+    if (parts.every((r) => r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5)) return;
+  }
 }
 function refreshPages() {
-  const next = [...cards, weatherPage()].filter(Boolean), key = JSON.stringify(next);
+  renderForecast();fitFooter();
+  const next = [...cards].filter(Boolean), key = JSON.stringify(next);
   if (key === pageKey) return;
   pageKey = key; pages = next; showPage();
 }
@@ -207,12 +257,16 @@ function boot() {
   if (new URLSearchParams(location.search).get("debug") === "1")
     import("./debug.js").catch((error) => console.warn("[debug] overlay unavailable", error));
   tick(); setInterval(tick, 1000);
+  document.fonts?.ready?.then(() => { fitKey = ""; face.refit(); fitFooter(); });
+  addEventListener("resize", () => { fitKey = ""; face.refit(); fitFooter(); });
   applyScene(timeOfDayScene());
-  root.setAttribute("data-wordmark", readSettings().wordmark || "onwake");
+  face.apply(null, null);                // DEFAULT until /api/face answers (or for an image without faces)
+  wordmarkSetting();
   greetWordmark();                       // one greeting on boot
   byId("appsButton").append(Icon("settings"));
   byId("appsButton").addEventListener("click",()=>apps.open("settings"));
-  window.addEventListener("pagehide",()=>apps.dispose(),{once:true});
+  window.addEventListener("pagehide",()=>{displayBridge.stop();apps.dispose();},{once:true});
+  displayBridge.start();
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);
   pollBrief(); setInterval(pollBrief, 60_000);

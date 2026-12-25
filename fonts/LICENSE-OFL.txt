@@ -94,3 +94,9 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+----------------------------------------------------------------------------
+fonts/manrope-latin.woff2 — Manrope (variable, latin subset), as served by Google Fonts.
+Copyright 2018 The Manrope Project Authors (https://github.com/sharanda/manrope).
+Licensed under the SIL Open Font License, Version 1.1 (text above). Not modified apart from
+subsetting by the distributor.

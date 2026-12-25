@@ -16,6 +16,7 @@ const DEFAULTS = {
   displayStyle: "mirror", // mirror (sparse widgets on black, max reflection) | immersive (full scene)
   wordmark: "onwake",     // onwake (brief greeting) | always | never
   idleSleepSec: 60,
+  textScale: 1,
   units: "F",             // F | C
   gesture: true,
 };
@@ -109,6 +110,7 @@ function render() {
       row("Sleep after", "seconds of no motion", el("input", { class: "field", type: "number", min: "10", max: "3600", value: S.idleSleepSec, onchange: (e) => { S.idleSleepSec = Math.max(10, +e.target.value || 60); save(); } })),
     ]),
     panel("General", [
+      row("Text size", "Agent display reading size", segmented([[0.85,"Compact"],[1,"Default"],[1.25,"Large"],[1.5,"Extra large"]], S.textScale, (v) => { S.textScale = Number(v); save(); render(); })),
       row("Units", null, segmented([["F", "°F"], ["C", "°C"]], S.units, (v) => { S.units = v; save(); render(); })),
       row("Camera gestures", "swipe to change scene (gesture input not wired yet)", toggle(S.gesture, (v) => { S.gesture = v; save(); render(); })),
     ]),

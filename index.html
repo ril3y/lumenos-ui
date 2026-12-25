@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="widgets.css">
 <link rel="stylesheet" href="apps/platform.css">
+<link rel="stylesheet" href="apps/display.css">
+<link rel="stylesheet" href="apps/idle.css">
+<link rel="stylesheet" href="apps/face.css">
 </head>
 <body>
 <!-- Portrait mirror display. Layers back-to-front:
@@ -34,18 +37,25 @@
       <span class="date" id="date"></span>
       <span class="brief" id="brief" aria-live="polite"></span>
     </div>
-    <span class="weather" id="weather">
-      <span class="temp">—</span>
-      <span id="wx-desc">—</span>
-    </span>
+    <div class="wx-col">
+      <span class="weather" id="weather">
+        <span class="temp">—</span>
+        <span id="wx-desc">—</span>
+      </span>
+      <span class="wx-range" id="wxRange"></span>
+    </div>
   </header>
 
   <!-- text pushed by other services (lumenos-push.py); empty and hidden when there is none -->
+  <section id="agentDisplay" hidden aria-live="polite"></section>
   <section class="cards" id="cards" aria-label="Pushed cards" aria-live="polite" hidden></section>
 
   <img class="logo" id="logo" alt="LumenOS"
        src="logos/LumenOS-daybreak.svg">
 
+  <!-- bottom band (waist height): five-day forecast and the tide, readable from 1 m -->
+  <footer class="band-bottom" id="legacyFooter">
+  <div class="forecast-strip" id="forecast" aria-label="Five day forecast"></div>
   <div class="tide" id="tideWidget">
     <svg aria-hidden="true" viewBox="0 0 200 36" preserveAspectRatio="none">
       <path id="tideCurve" d="M8 29C39 29 69 7 100 7S161 29 192 29" fill="none" stroke="currentColor" stroke-width="1.5"/>
@@ -54,11 +64,15 @@
     <div id="tide">—</div>
     <small id="tide-loc">Palm Island</small>
   </div>
+  </footer>
 
   <section class="platform-sheet" id="fullApp" aria-label="Full app" hidden></section>
   <button class="platform-apps-button" id="appsButton" type="button" aria-label="Open Settings"></button>
 
   <div class="sleep-clock" id="sleepClock" aria-hidden="true">--:--</div>
+  <!-- Stage header (face renderer): the clock and temperature by role, at a fixed place whatever the owner moved.
+       The placed #clock/#weather move in for the Stage; the role-driven spans stand in when none is placed. -->
+  <div class="stage-bar" id="stageBar"><span class="stage-time"><span class="clock" id="stageClock" aria-hidden="true">--:--</span></span><span class="stage-temp"><span class="weather" id="stageWeather" aria-hidden="true"><span class="temp" id="stageTemp">—</span></span></span></div>
 
   <!-- gesture enable (preview only; hidden until Settings turns gestures on) -->
   <button class="gesture-pill" id="gesturePill" type="button" hidden aria-pressed="false">

@@ -6,6 +6,7 @@ import {el, Button, Icon, Panel, ListRow} from "./components.js";
 import weather from "./weather.js";
 import tides from "./tides.js";
 import {GestureRouter} from "./gestures.js";
+import {createDisplaySurface} from './display.js';
 
 export function quietHoursActive(settings, date = new Date()) {
   const quiet=settings?.quietHours;
@@ -19,7 +20,7 @@ export function quietHoursActive(settings, date = new Date()) {
 export function createAppShell({fullHost = null, onScene = () => {}, onSettings = () => {}, now = () => Date.now()} = {}) {
   const store=createContextStore({conditionsStatus:"unavailable",quiet:false,settings:{gesture:false,units:"F"},
     capabilities:{nativePip:false,mediaPlayback:false,settingsPersistence:false,manualWake:false,gesture:false}});
-  let active=null, view=null, home=[], disposed=false, lastSensors=null;
+  let active=null, view=null, home=[], disposed=false, lastSensors=null, display=null;
   const registry=new AppRegistry(store,(event,data)=>{
     if(event==="app.open")return open(data?.id,data?.surface);
     return {ok:false,reason:"Unsupported shell request"};
@@ -60,7 +61,7 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     const ids=registry.list().map(app=>app.id),index=ids.indexOf(active);
     return open(ids[(index+(delta<0?-1:1)+ids.length)%ids.length]).ok;
   }
-  const release=store.onChange((state)=>{if(!state.awake||state.quiet)close();});
+  const release=store.onChange((state)=>{if(!state.awake||state.quiet)close();display?.setTextScale(state.settings.textScale??1);display?.setVisible(state.awake&&!state.quiet);});
   const gestures={
     registerSource(id){
       if(disposed)throw new Error("Shell disposed");
@@ -72,6 +73,14 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
   };
   return {
     registry,store,gestures,
+    attachDisplay(options){
+      if(disposed)throw new Error('Shell disposed');
+      display?.dispose();display=createDisplaySurface(options);
+      display.setTextScale(store.snapshot().settings.textScale??1);
+      display.setVisible(store.snapshot().awake&&!store.snapshot().quiet);
+      store.publish('display',{renderer:1,transport:'not-attached'});
+      return display;
+    },
     mountHome({weather:weatherHost,tides:tideHost}){
       if(disposed)throw new Error("Shell disposed");
       for(const previous of home)previous.unmount();home=[];
@@ -79,6 +88,7 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     },
     updateSettings(settings={}){
       if(!settings||typeof settings!=="object"||Array.isArray(settings))settings={};
+      if(Object.hasOwn(settings,'textScale')&&![.85,1,1.25,1.5].includes(settings.textScale))settings={...settings,textScale:1};
       const state=store.snapshot();const quiet=quietHoursActive(settings,new Date(now()));
       store.set({settings:structuredClone(settings),quiet,awake:quiet?false:(lastSensors?.awake??true)});
       if(JSON.stringify(state.settings)!==JSON.stringify(settings))store.publish("settings",{settings,persistence:"preview/unavailable"});
@@ -86,9 +96,12 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     updateState(record){
       const sensor=sensorSnapshot(record,now()),state=store.snapshot();lastSensors=sensor;
       const quiet=quietHoursActive(state.settings,new Date(now()));
-      store.set({sensors:{light:sensor.light,presenceAge:sensor.presenceAge,status:sensor.status},awake:quiet?false:sensor.awake,quiet,
+      const presenceStatus=sensor.presenceStatus??null;
+      store.set({sensors:{light:sensor.light,presenceAge:sensor.presenceAge,status:sensor.status,presenceStatus,
+        // record time: ts - presenceAge identifies one motion event across polls (face-rules motion latch)
+        ts:sensor.status==='unavailable'?null:record.ts},awake:quiet?false:sensor.awake,quiet,
         scene:sensor.scene??state.scene});
-      store.publish("presence",{awake:quiet?false:sensor.awake,age:sensor.presenceAge,status:sensor.status,quiet});
+      store.publish("presence",{awake:quiet?false:sensor.awake,age:sensor.presenceAge,status:sensor.status,presenceStatus,quiet});
       store.publish("light",{level:sensor.light,status:sensor.light===null?"unavailable":sensor.status});
     },
     updateConditions(record){
@@ -96,6 +109,6 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
       store.set({conditions:live?{...record,temperatureUnit:"F"}:null,conditionsStatus:live?"live":"unavailable"});
     },
     open,close,navigateApp,
-    dispose(){if(disposed)return;close();disposed=true;release();registry.unmountAll();router.sources.clear();home=[];},
+    dispose(){if(disposed)return;close();display?.dispose();display=null;disposed=true;release();registry.unmountAll();router.sources.clear();home=[];},
   };
 }
