@@ -69,6 +69,27 @@ class ReleaseTests(unittest.TestCase):
                          'download/v2.3.4/lumenos-ui-2.3.4.tar.gz')
 
     @unittest.skipIf(shutil.which('ssh-keygen') is None, 'ssh-keygen missing')
+    def test_channel_carries_validated_signed_notes(self):
+        manifest = build.build('2.3.4', self.tmp)
+        path = self.tmp / f"lumenos-ui-{manifest['version']}.manifest.json"
+        notes = {'title': 'Faces', 'items': ['One', 'Two']}
+        value = channel.channel(path, 'o/r', 'stable', notes=notes)
+        self.assertEqual(value['notes'], notes)
+        self.assertNotIn('notes', channel.channel(path, 'o/r', 'stable'))
+        for bad in ({'title': 'x'}, {'title': 'x', 'items': []}, {'title': 'x', 'items': ['a\nb']},
+                    {'title': ' x', 'items': ['a']}, {'title': 'x' * 81, 'items': ['a']},
+                    {'title': 'x', 'items': ['a' * 161]}, {'title': 'x', 'items': ['a'] * 21},
+                    {'title': 'x', 'items': ['a'], 'extra': 1}):
+            with self.assertRaises(ValueError):
+                channel.channel(path, 'o/r', 'stable', notes=bad)
+
+    def test_every_release_notes_file_is_valid(self):
+        notes_dir = Path(__file__).resolve().parent / 'notes'
+        files = sorted(notes_dir.glob('*.json'))
+        self.assertTrue(files)
+        for f in files:
+            channel.release_notes(json.loads(f.read_text()))
+
     def test_sign_and_verify_round_trip(self):
         key = self.tmp / 'key'
         subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)

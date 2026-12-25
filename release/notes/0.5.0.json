@@ -1,0 +1,12 @@
+{
+ "title": "New face, layout editor and voice panel",
+ "items": [
+  "Redesigned idle face: header, quiet middle field, forecast and tide footer, Manrope type",
+  "Owner-defined face layouts from the settings page, with up to six pages",
+  "Pages can follow schedules, sleep hours and motion; Home can be the motion page",
+  "Agent cards are sized to their content and placed in the middle field",
+  "Toasts sit in their own top-right lane and never crop the main content",
+  "Voice: a mic symbol while listening and a voice panel showing listening, thinking and answers",
+  "The voice panel is only shown when the display confirms it is on glass"
+ ]
+}
