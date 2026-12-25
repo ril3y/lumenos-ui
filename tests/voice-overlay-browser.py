@@ -51,9 +51,14 @@ def states(browser,port):
     feed(k,'mic-recording',2,'wake',1);k.run(750);shot(k,'02-wake')
     m=box(k,'.voice-modal');assert m[1]>=440 and m[1]+m[3]<=1440 and m[0]==60 and m[2]==960,('modal in the middle field',m)
     assert k.page.locator('.voice-hint').inner_text()=='Say your request'
-    for i,lv in enumerate([.3,.7,.95,.5,.8,.4]):feed(k,'mic-recording',2,'listening',2+i,level=lv);k.run(250)
+    # The meter keeps a short history while samples move, then settles: sample it after every push (a single
+    # read after the last push can land on an almost settled meter).
+    seen=[]
+    for i,lv in enumerate([.3,.7,.95,.5,.8,.4]):
+        feed(k,'mic-recording',2,'listening',2+i,level=lv);k.run(250)
+        seen.append(k.page.evaluate("[...document.querySelectorAll('.voice-meter i')].map(i=>i.style.transform)"))
     shot(k,'03-listening-speech');assert k.page.locator('.voice-hint').is_hidden(),'hint gives way once speech is heard'
-    scales=k.page.evaluate("[...document.querySelectorAll('.voice-meter i')].map(i=>i.style.transform)");assert len(set(scales))>2,scales
+    assert any(len(set(scales))>2 for scales in seen),seen
     feed(k,'mic-listening',3,'thinking',9,text='What is on my calendar this afternoon, and do I need an umbrella?');k.run(750);shot(k,'04-thinking')
     assert k.page.locator('.voice-title').inner_text()=='Hermes is thinking'
     assert 'You said' in k.page.locator('.voice-transcript').inner_text()
@@ -92,7 +97,9 @@ def acks(browser,port):
     wake=[a for a in k.acks if a['voice_seq']==3];assert wake and wake[0]['indicator_seq']==8 and (wake[0]['indicator'],wake[0]['voice'])==('shown','shown'),k.acks
     assert wake[0]['at']-start<=750,('wake drawn and ACKed well inside control 1.5 s wait',wake[0]['at']-start)
     k.run(4000);beats=[a['at'] for a in k.acks if a['voice_seq']==3]
-    assert len(beats)>=4 and all(b-a<=1000 for a,b in zip(beats,beats[1:])),('<=1 s heartbeat while active',beats)
+    # 'at' is the virtual clock, advanced in 250 ms steps while the POST is routed in real time, so one ACK can be
+    # recorded a step late; the exact <=1 s cadence is checked on a fake clock in voice.test.js.
+    assert len(beats)>=4 and all(b-a<=1000+250 for a,b in zip(beats,beats[1:])),('<=1 s heartbeat while active',beats)
     # Stale feed: both polls fail; after 10 s the modal closes and nothing is confirmed any more.
     k.extra=None;k.page.unroute(M.DISPLAY_RE);k.page.route(M.DISPLAY_RE,lambda r:r.fulfill(status=503,body=''));mark=k.elapsed;k.run(11500)
     late=[a for a in k.acks if a['at']>mark+10300];assert late,k.acks
