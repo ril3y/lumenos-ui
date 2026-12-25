@@ -33,11 +33,16 @@ jobs:
       - name: Build artifact and manifest
         run: |
           version="${GITHUB_REF_NAME#v}"
+          if [ ! -f "release/notes/$version.json" ]; then
+            echo "::error::release/notes/$version.json is missing; the signed channel must carry the changelog the owner page shows"
+            exit 1
+          fi
           python3 release/build.py --version "$version" --out dist --source-commit "$GITHUB_SHA"
           channel=stable
           case "$version" in *-*) channel=beta ;; esac
           python3 release/channel.py --manifest "dist/lumenos-ui-$version.manifest.json" \
-            --repo "$GITHUB_REPOSITORY" --channel "$channel" --out "dist/ui-$channel.json"
+            --repo "$GITHUB_REPOSITORY" --channel "$channel" --out "dist/ui-$channel.json" \
+            --notes "release/notes/$version.json"
           echo "CHANNEL=$channel" >> "$GITHUB_ENV"
       - name: Sign channel file
         env:
@@ -57,4 +62,5 @@ jobs:
         run: |
           flags=""
           [ "$CHANNEL" = beta ] && flags="--prerelease"
-          gh release create "$GITHUB_REF_NAME" dist/* --title "LumenOS UI $GITHUB_REF_NAME" --generate-notes $flags
+          python3 -c 'import json,sys; n=json.load(open(sys.argv[1])); print("\n".join([n["title"], ""] + ["- " + i for i in n["items"]]))' "release/notes/${GITHUB_REF_NAME#v}.json" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/* --title "LumenOS UI $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" $flags
