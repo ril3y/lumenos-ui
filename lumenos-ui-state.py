@@ -47,6 +47,9 @@ LIGHT_MAX_AGE = float(os.environ.get("LIGHT_MAX_AGE", "30"))
 SIM_SECS = float(os.environ.get("SIM_SECS", "6"))
 POLICY_PATH = Path('/opt/lumenos/dim/lumenos-dim.py')
 _POLICY = None
+_REJECTED = None            # (path, stat signature, monotonic time) of the last refused module
+REJECT_RETRY_S = 300        # re-check a refused module this often, or as soon as the file changes
+SUPPORTED_POLICY_APIS = (1, 2)
 
 
 def read_json(path):
@@ -84,15 +87,37 @@ def load_policy(path=POLICY_PATH, owner=0, trust_root=Path('/')):
     spec = importlib.util.spec_from_file_location('lumenos_ui_dim_policy', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if getattr(module, 'POLICY_API', None) != 2 or not callable(getattr(module, 'display_state', None)):
+    if getattr(module, 'POLICY_API', None) not in SUPPORTED_POLICY_APIS or not callable(getattr(module, 'display_state', None)):
         raise ValueError('unsupported dim policy API')
     return module
 
 
-def get_policy():
-    global _POLICY
-    if _POLICY is None:
-        _POLICY = load_policy()
+def _signature(path):
+    try:
+        st = Path(path).stat()
+        return (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
+
+
+def get_policy(path=None, monotonic=None):
+    """The installed dimmer module, loaded once. A refused module (wrong API, untrusted path)
+    is not re-executed every tick: it is re-checked only when the file changes or after
+    REJECT_RETRY_S (PR #6 review, ril3y/lumenos-ui#6 pullrequestreview-6515366166)."""
+    global _POLICY, _REJECTED
+    if _POLICY is not None:
+        return _POLICY
+    path = POLICY_PATH if path is None else path
+    now = time.monotonic() if monotonic is None else monotonic
+    sig = _signature(path)
+    if _REJECTED and _REJECTED[0] == (str(path), sig) and now - _REJECTED[1] < REJECT_RETRY_S:
+        raise ValueError('dim policy refused (cached)')
+    try:
+        _POLICY = load_policy(path)
+    except (OSError, ValueError, ImportError, SyntaxError, AttributeError, TypeError):
+        _REJECTED = ((str(path), sig), now)
+        raise
+    _REJECTED = None
     return _POLICY
 
 
@@ -130,15 +155,26 @@ def compute(now=None, monotonic=None, policy=None, config=None):
     # --- awake from presence (fail-safe awake) ---
     decision = {'awake': True, 'mode': 'full', 'status': 'unavailable', 'presenceAge': None, 'quiet': False}
     policy_status = 'unavailable'
+    policy_api = 2
     try:
         policy = get_policy() if policy is None else policy
-        if getattr(policy, 'POLICY_API', None) != 2:
-            raise ValueError('face-aware dim policy required')
+        api = getattr(policy, 'POLICY_API', None)
+        if api not in SUPPORTED_POLICY_APIS:
+            raise ValueError('unsupported dim policy API')
         config = policy.load_conf(os.environ.get('LUMENOS_DIM_CONF', '/etc/lumenos/dim.conf')) if config is None else config
         # Live policy timestamps its actual face-file observation, after config/IO work.
         # Explicit clocks remain deterministic for offline fixtures.
-        decision = policy.display_state(config, None if live_wall else now, None if live_mono else monotonic)
-        policy_status = 'shared-policy'
+        observed = policy.display_state(config, None if live_wall else now, None if live_mono else monotonic)
+        if api != 2:
+            # A pre-face (API1) dimmer on an older LumenOS core: keep honouring its schedule,
+            # quiet hours and idle sleep, but it is never face/consent evidence. policy_api 1
+            # and no kernel clock or faceSleep frame, so control's consent gate (policy_api==2)
+            # stays closed. PR #6 review: ril3y/lumenos-ui#6 (pullrequestreview-6515366166).
+            observed = {k: observed.get(k) for k in ('awake', 'mode', 'status', 'presenceAge', 'quiet', 'quietReason')}
+            if type(observed['awake']) is not bool or type(observed['quiet']) is not bool or observed['mode'] not in ('full', 'predim', 'quiet', 'off'):
+                raise ValueError('malformed legacy dim decision')
+        decision, policy_status = observed, ('shared-policy' if api == 2 else 'legacy-policy')
+        policy_api = api
     except (OSError, ValueError, ImportError, SyntaxError, AttributeError, TypeError):
         pass  # No source/config/module may strand the GUI asleep.
 
@@ -148,7 +184,7 @@ def compute(now=None, monotonic=None, policy=None, config=None):
         "auto": True,
         "light": round(level, 3) if level is not None else None,
         "source": "light" if level is not None else "clock",
-        "policy_api": 2,
+        "policy_api": policy_api,
         "boot_id": decision.get('boot_id'),
         "mono_ms": decision.get('mono_ms'),
         "policyStatus": policy_status,
