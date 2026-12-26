@@ -27,14 +27,16 @@ export async function postClockAck(body,{fetchImpl=fetch,timeoutMs=1500}={}){
 }
 
 /* ACK timing for the ringing surface, same discipline as the voice ACK (apps/voice-ack.js). */
-export function createClockAck({send,isVisible=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
+/* isCurrent(ref): rechecked after paint and on EVERY heartbeat (not just at render): the exact ring is still the current
+ * alert, its health is unexpired, and the alert is actually unobstructed on glass. */
+export function createClockAck({send,isVisible=()=>true,isCurrent=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
   let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false;
   const same=(a,b)=>a&&b&&a.boot_id===b.boot_id&&a.generation===b.generation&&a.ring_id===b.ring_id&&a.revision===b.revision;
   function emit(){
     clearTimer(beat);beat=null;
     if(stopped||!drawn)return;
     // A pending commit for the same ring that takes the alert off glass caps the confirmation at once.
-    const shown=drawn.shown&&drawn.painted&&isVisible()===true&&!(same(pending,drawn)&&!pending.shown);
+    const shown=drawn.shown&&drawn.painted&&isVisible()===true&&isCurrent(drawn)===true&&!(same(pending,drawn)&&!pending.shown);
     send({schema:1,boot_id:drawn.boot_id,generation:drawn.generation,ring_id:drawn.ring_id,revision:drawn.revision,shown});
     beat=setTimer(emit,ACTIVE_MS);
   }
@@ -65,6 +67,39 @@ export function createClockAck({send,isVisible=()=>true,frame=cb=>requestAnimati
   };
 }
 
+/* The ringing body is confirmed visible only when nothing above it paints at the centre of its title and help. Every
+ * element stacked above the alert at that point is examined: an empty layer container (transparent, no own text or
+ * image) does not count; anything with a background, its own text, an image/canvas/svg/video does. Overlays are
+ * pointer-events:none, so for the probe every element is made hit-testable by one temporary rule, removed in the same
+ * task (no paint happens in between). */
+const PAINTS_TAGS=new Set(['IMG','VIDEO','CANVAS','svg','SVG','IFRAME','PICTURE']);
+function paints(e){
+  const cs=getComputedStyle(e);
+  if(cs.visibility==='hidden'||Number(cs.opacity)===0)return false;
+  if(PAINTS_TAGS.has(e.tagName))return true;
+  if(cs.backgroundImage!=='none')return true;
+  const bg=cs.backgroundColor.match(/[\d.]+/g);
+  if(bg&&(bg.length<4||Number(bg[3])>0)&&cs.backgroundColor!=='transparent')return true;
+  if(cs.borderStyle!=='none'&&parseFloat(cs.borderWidth)>0)return true;
+  return [...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
+}
+export function domUnobstructed(ring){
+  const doc=ring.ownerDocument;
+  const parts=[...ring.querySelectorAll('.clock-ring-title,.clock-ring-help')].filter(e=>e.getClientRects().length);
+  if(!parts.length)return false;
+  const probe=doc.createElement('style');probe.textContent='*{pointer-events:auto!important}';
+  doc.head.append(probe);
+  try{
+    return parts.every(e=>{
+      const b=e.getBoundingClientRect(),stack=doc.elementsFromPoint(b.x+b.width/2,b.y+b.height/2);
+      const at=stack.findIndex(n=>ring.contains(n));
+      return at>=0&&!stack.slice(0,at).some(paints);
+    });
+  }finally{probe.remove();}
+}
+const timerText=t=>t.state==='ringing'?'Done':t.state==='waiting_for_time'?'waiting for the time':t.state==='interrupted'?'interrupted'
+  :formatRemaining(t.remainingMs)+(t.state==='paused'?' paused':'');
+
 const glyphText=v=>{
   if(v.health!=='ok')return null;
   if(v.timeState==='waiting_for_time'||v.timeState==='uncertain')return v.nextAlarm?'⏰ waiting for the time':null;
@@ -72,7 +107,8 @@ const glyphText=v=>{
 };
 
 export function createClockOverlay({host,reporter=null,model=createClockModel(),now=()=>performance.now(),
-  setTimer=setTimeout,clearTimer=clearTimeout,isVisible=()=>document.visibilityState!=='hidden',voiceReady=()=>false}){
+  setTimer=setTimeout,clearTimer=clearTimeout,isVisible=()=>document.visibilityState!=='hidden',voiceReady=()=>false,
+  unobstructed=domUnobstructed}){
   const glyph=el('div',{class:'clock-glyph',hidden:true,'aria-live':'polite'});
   const timers=el('div',{class:'clock-timers',hidden:true,'aria-label':'Timers'});
   const kicker=el('div',{class:'clock-ring-kicker'}),title=el('div',{class:'clock-ring-title'}),help=el('div',{class:'clock-ring-help'});
@@ -86,7 +122,8 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
   function renderTimers(all){
     timers.hidden=!all.length;
     // Ringing first, then soonest to finish; at most TIMER_ROWS rows, the rest summarised.
-    const order=t=>t.state==='ringing'?-1:t.state==='paused'?1e15+t.remainingMs:t.remainingMs;
+    const held=t=>t.state==='paused'||t.state==='waiting_for_time'||t.state==='interrupted';
+    const order=t=>t.state==='ringing'?-1:held(t)?1e15+(t.remainingMs??0):t.remainingMs;
     const list=[...all].sort((a,b)=>order(a)-order(b)).slice(0,TIMER_ROWS);
     more.hidden=all.length<=TIMER_ROWS;more.textContent=`+${all.length-TIMER_ROWS} more`;
     const keep=new Set();
@@ -101,8 +138,8 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
       timers.insertBefore(row.node,more);        // keep the sorted order
       row.node.dataset.state=t.state;
       row.label.textContent=t.label||'Timer';
-      row.time.textContent=t.state==='ringing'?'Done':formatRemaining(t.remainingMs)+(t.state==='paused'?' paused':'');
-      const frac=t.durationMs>0?Math.min(1,Math.max(0,t.remainingMs/t.durationMs)):0;
+      row.time.textContent=timerText(t);
+      const frac=t.durationMs>0&&t.remainingMs!==null?Math.min(1,Math.max(0,t.remainingMs/t.durationMs)):0;
       row.bar.firstChild.style.transform=`scaleX(${frac.toFixed(4)})`;
     }
     for(const [id,row] of rows)if(!keep.has(id)){row.node.remove();rows.delete(id);}
@@ -147,6 +184,9 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
     unavailable(){model.unavailable();render();},
     visibility(){render();reporter?.visibility();},
     view(){return last;},
+    /* For the ACK reporter, at paint and every heartbeat: this exact ring is the current healthy alert, on glass and
+     * not covered by anything (an open voice modal, for instance). */
+    confirms(ref){return model.current(ref,now())===true&&!ring.hidden&&ring.dataset.state==='ringing'&&unobstructed(ring)===true;},
     stop(){clearTimer(tick);reporter?.stop();},
   };
 }

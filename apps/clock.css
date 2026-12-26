@@ -51,3 +51,9 @@
   .clock-ring[data-state="ringing"] .clock-ring-kicker { animation:clock-breathe 2.4s ease-in-out infinite; }
 }
 @keyframes clock-breathe { 50% { opacity:.45; } }
+
+/* Timers held across a restart (no trusted time yet, or interrupted): a quiet status, not a countdown. */
+.clock-timer[data-state="waiting_for_time"] .clock-timer-time,
+.clock-timer[data-state="interrupted"] .clock-timer-time {
+  font-size:calc(36 * var(--vu) * var(--vs)); color:var(--c-soft); font-weight:400;
+}

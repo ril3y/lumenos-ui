@@ -22,7 +22,8 @@ export const MAX_TIMERS=16, LABEL_MAX=40;
 const HEX32=/^[0-9a-f]{32}$/, BOOT_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TIMER_ID=/^t_[0-9a-f]{32}$/, ALARM_ID=/^a_[0-9a-f]{32}$/, RING_ID=/^r_[0-9a-f]{32}$/;
 const TIMER_STATES=['running','paused','ringing','stopped','expired','waiting_for_time','interrupted'];
-export const HEALTH_TTL_MS=5000,MAX_OCCURRENCES=48;
+export const HEALTH_TTL_MS=5000,MAX_OCCURRENCES=48,MAX_RETIRED=64;
+const HELD=['waiting_for_time','interrupted'];
 const TIME_STATES=['waiting_for_time','trusted','holdover','uncertain'];
 const isInt=v=>Number.isSafeInteger(v)&&v>=0;
 const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -54,9 +55,10 @@ export function parseClock(raw){
     if(!Array.isArray(s.timers)||s.timers.length>MAX_TIMERS)throw Error('timers');
     const ids=new Set();
     const timers=s.timers.map(t=>{
-      if(!isObj(t)||!TIMER_ID.test(t.id)||ids.has(t.id)||!TIMER_STATES.includes(t.state)||!isInt(t.duration_ms)||!isInt(t.remaining_ms)||
+      if(!isObj(t)||!TIMER_ID.test(t.id)||ids.has(t.id)||!TIMER_STATES.includes(t.state)||!isInt(t.duration_ms)||!(isInt(t.remaining_ms)||(t.remaining_ms===null&&HELD.includes(t.state)))||
          !(t.deadline_boot_ms===null||isInt(t.deadline_boot_ms))||typeof t.audible!=='boolean'||typeof t.wake_screen!=='boolean'||
          !isInt(t.revision))throw Error('timer');
+      // Untrusted-time recovery: only waiting_for_time / interrupted timers may have no known remaining time.
       if(t.state==='running'&&t.deadline_boot_ms===null)throw Error('timer deadline');
       ids.add(t.id);
       return {id:t.id,label:label(t.label),state:t.state,duration_ms:t.duration_ms,remaining_ms:t.remaining_ms,
@@ -82,47 +84,52 @@ export function parseClock(raw){
   }catch(e){return {ok:false,reason:'malformed'};}
 }
 
-/* Stateful model: feed it each poll, ask it for a view at a local time. */
+/* Stateful model: feed it each poll, ask it for a view at a local time.
+ * Replay authority (last boot / generation / revision, retired generations, health seq and deadline) lives apart
+ * from the displayable value: an outage, null or malformed frame hides the clock but never resets the fences, so an
+ * older frame arriving after a gap is still refused as a whole and never borrows a newer heartbeat's lifetime. */
 export function createClockModel(){
-  let clock=null,reason='absent',healthUntil=-Infinity;
+  let clock=null,reason='absent';
+  let auth=null;                     // {boot, generation, revision} of the newest accepted state
+  let retired=new Set(),overflow=false;
+  let healthKey=null,healthUntil=-Infinity,maxSeq=-1;
   const mapped=new Map();            // timer key -> local deadline (ms, performance.now time base)
-  const healthDeadline=new Map();    // [boot, generation, seq] -> local health deadline
-  let maxSeq=-1;
-  const retired=new Set();           // daemon generations replaced in the current boot
   const keyOf=(c,t)=>JSON.stringify([c.boot_id,c.generation,t.id,t.revision]);
+  function newLife(){mapped.clear();healthKey=null;healthUntil=-Infinity;maxSeq=-1;}
   return {
     update(raw,requestStarted){
       const parsed=parseClock(raw);
-      if(!parsed.ok){clock=null;reason=parsed.reason;return;}
+      if(!parsed.ok){clock=null;reason=parsed.reason;healthUntil=-Infinity;return;}
       const c=parsed.clock;
-      if(clock&&clock.boot_id!==c.boot_id){retired.clear();mapped.clear();healthDeadline.clear();maxSeq=-1;healthUntil=-Infinity;}
-      if(retired.has(c.generation))return;                                  // an old daemon life never comes back
-      if(clock&&clock.boot_id===c.boot_id&&clock.generation===c.generation&&c.revision<clock.revision)return;   // no going back
-      if(clock&&clock.boot_id===c.boot_id&&clock.generation!==c.generation){
-        retired.add(clock.generation);mapped.clear();healthDeadline.clear();maxSeq=-1;healthUntil=-Infinity;
-      }
-      // health
+      if(!auth||auth.boot!==c.boot_id){retired=new Set();overflow=false;newLife();}
+      else if(auth.generation!==c.generation){
+        if(retired.has(c.generation))return;                                // a replaced daemon life never returns
+        retired.add(auth.generation);newLife();
+        if(retired.size>MAX_RETIRED)overflow=true;                           // fail closed until the next boot
+      }else if(c.revision<auth.revision)return;                             // older state: refused as a whole
+      if(overflow){clock=null;reason='unreachable';return;}
+      auth={boot:c.boot_id,generation:c.generation,revision:c.revision};
+      // health: only this frame's own heartbeat, never a newer one's lifetime
+      const key=JSON.stringify([c.boot_id,c.generation,c.seq]);
       if(c.fresh&&c.age_ms!==null&&c.seq!==null&&c.state_revision===c.revision&&c.age_ms<=HEALTH_TTL_MS&&c.seq>=maxSeq){
-        const key=JSON.stringify([c.boot_id,c.generation,c.seq]);
         const local=requestStarted+Math.max(0,HEALTH_TTL_MS-c.age_ms);
-        const kept=healthDeadline.has(key)?Math.min(healthDeadline.get(key),local):local;
-        healthDeadline.set(key,kept);maxSeq=c.seq;healthUntil=kept;
-        for(const k of [...healthDeadline.keys()])if(k!==key)healthDeadline.delete(k);
-      }else if(!c.fresh||c.state_revision!==c.revision){
-        healthUntil=-Infinity;                                              // control itself says not live
+        healthUntil=key===healthKey?Math.min(healthUntil,local):local;
+        healthKey=key;maxSeq=c.seq;
+      }else if(key!==healthKey){
+        healthUntil=-Infinity;                                              // not live, or older than what we saw
       }
       // timers
       const live=new Set();
       for(const t of c.timers){
         if(t.state!=='running')continue;
-        const key=keyOf(c,t);live.add(key);
+        const k=keyOf(c,t);live.add(k);
         const fresh=requestStarted+(t.deadline_boot_ms-c.now_boot_ms);
-        mapped.set(key,mapped.has(key)?Math.min(mapped.get(key),fresh):fresh);
+        mapped.set(k,mapped.has(k)?Math.min(mapped.get(k),fresh):fresh);
       }
-      for(const key of [...mapped.keys()])if(!live.has(key))mapped.delete(key);
+      for(const k of [...mapped.keys()])if(!live.has(k))mapped.delete(k);
       clock=c;reason=null;
     },
-    unavailable(why='unreachable'){clock=null;reason=why;},
+    unavailable(why='unreachable'){clock=null;reason=why;healthUntil=-Infinity;},
     view(now){
       if(!clock)return {health:reason==='absent'?'absent':'unavailable',timeState:null,nextAlarm:null,timers:[],ringing:null};
       const healthy=now<healthUntil;
@@ -134,6 +141,11 @@ export function createClockModel(){
       });
       return {health:healthy?'ok':'unavailable',settings:clock.settings,timeState:clock.time_state,zone:clock.zone,nextAlarm:clock.next_alarm,timers,
         ringing:clock.ringing?{...clock.ringing,boot_id:clock.boot_id,generation:clock.generation,revision:clock.revision}:null};
+    },
+    /* True only while this exact ring is the current, healthy alert at local time `now`. */
+    current(ref,now){
+      if(!clock||!clock.ringing||!(now<healthUntil))return false;
+      return ref.boot_id===clock.boot_id&&ref.generation===clock.generation&&ref.ring_id===clock.ringing.ring_id&&ref.revision===clock.revision;
     },
   };
 }

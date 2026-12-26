@@ -95,9 +95,9 @@ test('text helpers', () => {
 });
 
 // ---------------------------------------------------------------- ACK reporter
-function harness({visible=true}={}){
+function harness({visible=true,isCurrent=()=>true}={}){
   const sent=[],frames=[],timers=[];let vis=visible;
-  const ack=createClockAck({send:b=>sent.push(b),isVisible:()=>vis,frame:cb=>frames.push(cb),
+  const ack=createClockAck({send:b=>sent.push(b),isVisible:()=>vis,isCurrent:r=>isCurrent(r),frame:cb=>frames.push(cb),
     setTimer:(fn,ms)=>{const t={fn,ms};timers.push(t);return t;},clearTimer:t=>{const i=timers.indexOf(t);if(i>=0)timers.splice(i,1);}});
   const flushFrames=()=>{while(frames.length)frames.shift()();};
   const fire=ms=>{const t=timers.find(x=>x.ms===ms);assert.ok(t,'timer '+ms);timers.splice(timers.indexOf(t),1);t.fn();};
@@ -198,4 +198,57 @@ test('health expires locally from the request start and a replayed heartbeat nev
   assert.equal(m.view(7500).health,'unavailable');
   m.update(feed({age:7000,seq:13}),8000);                              // delayed past its deadline: stale on arrival
   assert.equal(m.view(8000).health,'unavailable');
+});
+
+// ---------------------------------------------------------------- code-lulu re-review of 8c753b5
+test('an outage between a new and an old reply never re-admits the old state or lends it health', () => {
+  for(const gap of [m=>m.unavailable(),m=>m.update(null,500),m=>m.update({junk:1},500)]){
+    const m=createClockModel(),A='r_'+'a'.repeat(32),B='r_'+'b'.repeat(32);
+    const ring=id=>({ring_id:id,occurrences:[{kind:'alarm',id:A1}],started_boot_ms:1,stop_boot_ms:10**9});
+    m.update(feed({revision:10,seq:10,age:0,ringing:ring(A)}),0);
+    gap(m);
+    m.update(feed({revision:9,seq:9,age:0,ringing:ring(B)}),1000);
+    const v=m.view(1000);
+    assert.notEqual(v.ringing?.ring_id,B,String(gap));
+    assert.notEqual(v.health,'ok',String(gap));
+    assert.equal(m.current({boot_id:BOOT,generation:GEN,ring_id:B,revision:9},1000),false);
+  }
+  // a replaced generation stays retired across a gap
+  const m=createClockModel();
+  m.update(feed({generation:GEN,revision:3}),0);
+  m.update(feed({generation:'b'.repeat(32),revision:1}),0);
+  m.unavailable();
+  m.update(feed({generation:GEN,revision:50,ringing:{ring_id:R1,occurrences:[{kind:'alarm',id:A1}],started_boot_ms:1,stop_boot_ms:2}}),0);
+  assert.equal(m.view(0).ringing,null);
+});
+
+test('a heartbeat for an older seq after a newer one is never fresh', () => {
+  const m=createClockModel();
+  m.update(feed({seq:20,age:0}),0);
+  m.update(feed({seq:19,age:0}),1000);
+  assert.equal(m.view(1000).health,'unavailable');
+});
+
+test('paint delayed past health expiry, and heartbeats after it, send shown:false', () => {
+  const m=createClockModel();let now=0;
+  const ref={boot_id:BOOT,generation:GEN,ring_id:R1,revision:7};
+  m.update(feed({revision:7,age:0,ringing:{ring_id:R1,occurrences:[{kind:'alarm',id:A1}],started_boot_ms:1,stop_boot_ms:10**9}}),0);
+  const h=harness({isCurrent:r=>m.current(r,now)});
+  h.ack.committed({...ref,shown:true});
+  now=6000;h.flushFrames();                                   // both frames arrive after the 5 s heartbeat lapsed
+  assert.equal(h.sent.at(-1).shown,false);
+  const g=harness({isCurrent:r=>m.current(r,now)});now=0;
+  g.ack.committed({...ref,shown:true});g.flushFrames();
+  assert.equal(g.sent.at(-1).shown,true);
+  now=6000;g.fire(ACTIVE_MS);                                 // no new fetch or render: the heartbeat itself rechecks
+  assert.equal(g.sent.at(-1).shown,false);
+});
+
+test('waiting_for_time / interrupted timers may have no remaining time', () => {
+  const held=state=>({...running(null),state,deadline_boot_ms:null,remaining_ms:null});
+  assert.equal(parseClock(feed({timers:[held('waiting_for_time')]})).ok,true);
+  assert.equal(parseClock(feed({timers:[held('interrupted')]})).ok,true);
+  assert.equal(parseClock(feed({timers:[{...held('paused')}]})).ok,false);
+  const m=createClockModel();m.update(feed({timers:[held('interrupted')]}),0);
+  assert.deepEqual(m.view(0).timers.map(t=>[t.state,t.remainingMs]),[['interrupted',null]]);
 });

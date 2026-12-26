@@ -32,11 +32,12 @@ def timer(id,label,deadline,state='running',remaining=600000):
 class Live:
     """k.extra for the kiosk feed: each poll gets a fresh heartbeat (new seq), as control would serve it.
     mic=True adds the voice feed's 'mic-listening' indicator (the wake word is really listening)."""
-    def __init__(s,mic=False,**kw):s.kw=kw;s.mic=mic
+    def __init__(s,mic=False,voice='idle',**kw):s.kw=kw;s.mic=mic or voice!='idle';s.vstate=voice
     def keys(s):return ['clock']+(['indicator','voice'] if s.mic else [])
     def __getitem__(s,key):
         if key=='indicator':return {'kind':'mic-listening','seq':1}
-        if key=='voice':return {'state':'idle','request_id':None,'seq':0,'text':None,'level':None}
+        if key=='voice':
+            return {'state':s.vstate,'request_id':None if s.vstate=='idle' else 'q_'+'9'*32,'seq':0 if s.vstate=='idle' else 2,'text':None,'level':None}
         return clock(**s.kw)
 def kiosk(browser,port,entries=()):
     k=M.Kiosk(browser,port,1,entries);k.acks=[]
@@ -88,6 +89,14 @@ def ringing(browser,port):
     k.extra=Live(now=101000,ringing=ring,next_alarm=NEXT,revision=7,mic=True);k.run(2000)
     help=k.page.locator('.clock-ring-help').inner_text();assert 'Hey Lumen' in help,('mic listening: offered',help)
     shot(k,'02b-ringing-mic-listening')
+    # the voice popup opens over the alert: it is no longer confirmed visible
+    k.extra=Live(now=101500,ringing=ring,next_alarm=NEXT,revision=7,voice='thinking');k.run(2500)
+    shot(k,'02c-ringing-covered-by-voice')
+    covered=k.page.evaluate("()=>{const m=document.querySelector('#voiceLayer .voice-modal');return !!m&&!m.hidden}")
+    assert covered,'the voice modal opened over the alert'
+    assert k.acks[-1]['shown'] is False,('covered alert never confirmed',k.acks[-3:])
+    k.extra=Live(now=102000,ringing=ring,next_alarm=NEXT,revision=7);k.run(3500)
+    assert k.acks[-1]['shown'] is True,('uncovered again: confirmed again',k.acks[-3:])
     # the clock stops answering while ringing
     k.extra=Live(now=103000,fresh=False,ringing=ring,revision=7);k.run(2500);shot(k,'03-ringing-service-stale')
     assert k.page.locator('.clock-ring-title').inner_text()=='Alarm service not responding'
@@ -96,6 +105,13 @@ def ringing(browser,port):
     k.extra=Live(now=104000,next_alarm=NEXT,revision=8);k.run(2000);n=len(k.acks);k.run(3000)
     assert k.page.locator('.clock-ring').is_hidden() and len(k.acks)==n,'ACKs stop when nothing rings'
     assert not k.errors,k.errors
+
+def held_timers(browser,port):
+    k=kiosk(browser,port)
+    held=lambda id,state:{**timer(id,'Bread',None,'paused',0),'state':state,'remaining_ms':None}
+    k.extra=Live(now=100000,timers=[held(T1,'waiting_for_time'),held(T2,'interrupted')]);k.settle()
+    assert k.page.locator('.clock-timer-time').all_inner_texts()==['waiting for the time','interrupted'],k.page.locator('.clock-timer-time').all_inner_texts()
+    shot(k,'04-held-timers');assert not k.errors,k.errors
 
 def old_control(browser,port):
     k=kiosk(browser,port);k.settle()
@@ -106,7 +122,7 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True);server=M.serve();port=server.server_address[1]
     with sync_playwright() as p:
         b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-        for t in (timers_and_glyph,ringing,old_control):
+        for t in (timers_and_glyph,ringing,held_timers,old_control):
             print(t.__name__,flush=True);t(b,port)
         b.close()
     server.shutdown();print('PASS')
