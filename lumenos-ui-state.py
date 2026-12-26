@@ -30,6 +30,7 @@ the transitions with no camera attached.
 """
 import json
 import importlib.util
+import types
 import math
 import os
 from pathlib import Path
@@ -82,12 +83,37 @@ def load_policy(path=POLICY_PATH, owner=0, trust_root=Path('/')):
         if current == trust_root:
             break
         current = current.parent
-    if not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_size > 128 * 1024:
-        raise ValueError('invalid dim policy module type/size')
-    spec = importlib.util.spec_from_file_location('lumenos_ui_dim_policy', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    if getattr(module, 'POLICY_API', None) not in SUPPORTED_POLICY_APIS or not callable(getattr(module, 'display_state', None)):
+    walked = path.lstat()
+    # Compile the trusted source bytes read from one held no-follow descriptor. Never import
+    # through importlib's loader: it would execute a __pycache__ bytecode file (outside the
+    # trust walk) whenever size and mtime match, e.g. a same-length API1 -> API2 rewrite.
+    # PR #6 review follow-up: https://github.com/ril3y/lumenos-ui/pull/6#pullrequestreview-6515366166
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        before = os.fstat(fd)
+        if (not stat.S_ISREG(before.st_mode) or (before.st_dev, before.st_ino) != (walked.st_dev, walked.st_ino)
+                or before.st_uid != owner or before.st_mode & 0o022 or before.st_size > 128 * 1024):
+            raise ValueError('invalid dim policy module type/size')
+        chunks, remaining = [], before.st_size + 1
+        while remaining > 0:
+            chunk = os.read(fd, remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        source = b''.join(chunks)
+        after = os.fstat(fd)
+        if (len(source) != before.st_size or (after.st_size, after.st_mtime_ns, after.st_ino)
+                != (before.st_size, before.st_mtime_ns, before.st_ino)):
+            raise ValueError('dim policy module changed while reading')
+    finally:
+        os.close(fd)
+    code = compile(source, str(path), 'exec', dont_inherit=True)
+    module = types.ModuleType('lumenos_ui_dim_policy')
+    module.__file__ = str(path)
+    exec(code, module.__dict__)
+    api = getattr(module, 'POLICY_API', None)
+    if type(api) is not int or api not in SUPPORTED_POLICY_APIS or not callable(getattr(module, 'display_state', None)):
         raise ValueError('unsupported dim policy API')
     return module
 
@@ -159,7 +185,7 @@ def compute(now=None, monotonic=None, policy=None, config=None):
     try:
         policy = get_policy() if policy is None else policy
         api = getattr(policy, 'POLICY_API', None)
-        if api not in SUPPORTED_POLICY_APIS:
+        if type(api) is not int or api not in SUPPORTED_POLICY_APIS:
             raise ValueError('unsupported dim policy API')
         config = policy.load_conf(os.environ.get('LUMENOS_DIM_CONF', '/etc/lumenos/dim.conf')) if config is None else config
         # Live policy timestamps its actual face-file observation, after config/IO work.

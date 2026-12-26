@@ -121,10 +121,31 @@ class RealModuleLoading(unittest.TestCase):
             self.assertEqual(module.POLICY_API, api)
 
     def test_real_unknown_api_module_is_refused(self):
-        for api in (0, 3, '2', None):
+        for api in (0, 3, '2', None, True, 1.0, 2.0):
             self.write(api)
             with self.assertRaises(ValueError):
                 U._real_load(self.path, owner=self.owner, trust_root=self.tmp)
+
+    def test_stale_bytecode_is_never_executed(self):
+        # Codex probe (ui-pr8-20261226/pycache-probe.txt): a same-length API1 -> API2 rewrite with
+        # the timestamp preserved made importlib run the old API1 __pycache__ file.
+        import os, py_compile, importlib.util as iu
+        self.write(1, 'aaa')
+        st = self.path.stat()
+        py_compile.compile(str(self.path), cfile=iu.cache_from_source(str(self.path)), doraise=True)
+        self.write(2, 'bbb')                                   # same length, different API
+        os.utime(self.path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertEqual(self.path.stat().st_size, st.st_size)
+        self.assertTrue(Path(iu.cache_from_source(str(self.path))).exists())
+        self.assertEqual(U._real_load(self.path, owner=self.owner, trust_root=self.tmp).POLICY_API, 2)
+
+    def test_float_or_bool_api_on_a_policy_object_is_refused(self):
+        for api in (True, 2.0, 1.0):
+            policy = SimpleNamespace(POLICY_API=api, load_conf=lambda p: {},
+                                     display_state=lambda *a: {'awake': False, 'mode': 'off', 'status': 'fresh', 'presenceAge': 1, 'quiet': True})
+            state = U.compute(1000, 100, policy=policy, config={})
+            self.assertEqual(state['policyStatus'], 'unavailable', api)
+            self.assertTrue(state['awake'])
 
     def test_group_writable_module_is_refused(self):
         import os
