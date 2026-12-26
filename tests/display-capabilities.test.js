@@ -44,3 +44,16 @@ test('parseAssets never invents availability', () => {
     assert.deepEqual(parseAssets(v),{images:false,galleries:false});
   assert.equal(parseChallenge(C('a'.repeat(32))),'a'.repeat(32));
 });
+
+test('a 404 from an old control life never pauses the newer one observed while it was in flight (code-lulu b1d3f1a)', async () => {
+  let release;const {r,sent,advance}=rig(()=>new Promise(res=>{release=res;}));
+  const first=r.observe({challenge:C('1'.repeat(32)),controlGeneration:'old'});
+  advance(MIN_INTERVAL_MS);
+  assert.equal(await r.observe({challenge:C('2'.repeat(32)),controlGeneration:'new'}),'busy');
+  release(404);assert.equal(await first,'paused');
+  advance(MIN_INTERVAL_MS);
+  assert.equal(await (async()=>{const p=r.observe({challenge:C('3'.repeat(32)),controlGeneration:'new'});release(200);return p;})(),'sent');
+  assert.equal(sent.at(-1).challenge,'3'.repeat(32));
+  advance(MIN_INTERVAL_MS);
+  assert.equal(await r.observe({challenge:C('4'.repeat(32)),controlGeneration:'old'}),'paused');   // the old life stays paused
+});

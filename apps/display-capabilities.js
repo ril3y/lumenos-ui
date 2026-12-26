@@ -44,15 +44,14 @@ export function parseAssets(v){
 
 export function createCapabilityReporter({post=postCapabilities,supports=SUPPORTS,now=()=>performance.now(),generation=randomHex32}={}){
   const renderer=generation();
-  let seq=0,lastSent=-Infinity,inflight=false,pausedFor=undefined,controlGeneration=undefined,stopped=false;
+  let seq=0,lastSent=-Infinity,inflight=false,pausedFor=undefined,stopped=false;
   const used=new Set();                              // challenges already echoed (never twice)
   return {
     renderer_generation:renderer,
     /* Called after every successful display poll with control's challenge and display.generation. */
     async observe({challenge,controlGeneration:gen}){
       if(stopped)return 'stopped';
-      if(gen!==controlGeneration){controlGeneration=gen;if(pausedFor!==undefined&&pausedFor!==gen)pausedFor=undefined;}
-      if(pausedFor!==undefined)return 'paused';
+      if(pausedFor!==undefined&&pausedFor===gen)return 'paused';   // a 404 pauses only the control life that sent it
       const id=parseChallenge(challenge);
       if(!id)return 'no_challenge';
       if(used.has(id))return 'used';
@@ -60,12 +59,12 @@ export function createCapabilityReporter({post=postCapabilities,supports=SUPPORT
       const t=now();
       if(t-lastSent<MIN_INTERVAL_MS)return 'too_soon';
       used.add(id);if(used.size>32)used.delete(used.values().next().value);
-      lastSent=t;seq+=1;inflight=true;
+      lastSent=t;seq+=1;inflight=true;const sentFor=gen;
       const body={schema:1,renderer_generation:renderer,seq,challenge:id,
         supports:{image_v1:supports.image_v1===true,gallery_v1:supports.gallery_v1===true,clock_v1:supports.clock_v1===true}};
       try{
         const status=await post(body);
-        if(status===404){pausedFor=controlGeneration;return 'paused';}
+        if(status===404){pausedFor=sentFor;return 'paused';}       // never the newer generation observed meanwhile
         return status===200?'sent':'failed';
       }finally{inflight=false;}
     },
