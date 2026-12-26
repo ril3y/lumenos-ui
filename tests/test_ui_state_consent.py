@@ -50,5 +50,22 @@ class ConsentBridge(unittest.TestCase):
         self.assertEqual(state['policyStatus'], 'unavailable')
         self.assertIsNone(state['faceSleep'])
 
+    def test_live_compute_delegates_observation_clock_and_never_restamps_it(self):
+        seen = []
+
+        def observe(config, wall, mono):
+            seen.append((wall, mono))
+            return {'awake': True, 'mode': 'full', 'status': 'fresh', 'presenceAge': 0,
+                    'quiet': False, 'boot_id': 'kernel-boot', 'mono_ms': 100150,
+                    'faceSleep': {'status': 'fresh', 'mode': 'pass'}}
+
+        policy = SimpleNamespace(POLICY_API=2, display_state=observe)
+        with patch.object(U.time, 'time', return_value=1000), \
+                patch.object(U.time, 'monotonic', return_value=100):
+            state = U.compute(policy=policy, config={})
+        self.assertEqual(seen, [(None, None)])
+        self.assertEqual(state['mono_ms'], 100150)
+
+
 if __name__ == '__main__':
     unittest.main()
