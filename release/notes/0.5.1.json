@@ -1,0 +1,8 @@
+{
+ "title": "Weather and tides show right after start-up",
+ "items": [
+  "After a restart, weather and tides now appear within seconds of Wi-Fi connecting, instead of up to ten minutes later",
+  "If a weather or tide fetch fails, it is retried after 15 seconds, backing off, instead of waiting for the next ten-minute refresh",
+  "The face checks for new weather every 15 seconds while none is showing, and every minute once it is"
+ ]
+}

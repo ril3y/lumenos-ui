@@ -23,6 +23,8 @@ jobs:
         run: node --test tests/*.test.js
       - name: Release tooling tests
         run: python3 -m unittest discover -s release -p 'test_*.py' -v
+      - name: Service tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')

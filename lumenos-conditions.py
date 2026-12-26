@@ -176,6 +176,28 @@ def fetch_tide(cfg):
     return {"text": text, "phase": round(phase, 3), "loc": cfg["LOC_NAME"]}
 
 
+# A Mirror has no battery clock and its Wi-Fi comes up seconds after boot, so the first
+# fetch can run before DNS works or before the clock is set. Waiting a full refresh period
+# (10 min) after that left the face showing "Weather unavailable" for ten minutes after
+# every boot. An incomplete result is retried soon, backing off, never later than period.
+RETRY_DELAYS = (15, 30, 60, 120, 240)
+CLOCK_SET_AFTER = 1704067200  # 2024-01-01: a clock earlier than this has not been set yet
+
+
+def complete(rec, cfg, now):
+    """True when every configured source arrived and the clock that stamped it is set."""
+    if now < CLOCK_SET_AFTER:
+        return False
+    return "weather" in rec and ("tide" in rec or not cfg["TIDE_STATION"])
+
+
+def next_delay(rec, cfg, now, period, misses):
+    """Seconds until the next fetch: the period after a complete result, else a short retry."""
+    if complete(rec, cfg, now):
+        return period
+    return min(period, RETRY_DELAYS[min(misses, len(RETRY_DELAYS) - 1)])
+
+
 def main():
     cfg = load_conf()
     out = cfg["CONDITIONS_OUT"]
@@ -183,8 +205,9 @@ def main():
     once = "--once" in sys.argv[1:]
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     print(f"[conditions] out={out} loc={cfg['LOC_NAME']} station={cfg['TIDE_STATION']} period={period}s", flush=True)
+    misses = 0
     while True:
-        rec = {"ok": False, "ts": round(time.time(), 2)}
+        rec = {"ok": False}
         try:
             rec["weather"] = fetch_weather(cfg)
         except Exception as e:
@@ -196,13 +219,20 @@ def main():
         except Exception as e:
             print(f"[conditions] tide failed: {e}", file=sys.stderr)
         rec["ok"] = ("weather" in rec) or ("tide" in rec)
+        # Stamp after the fetch: the clock may have been set while it ran.
+        now = time.time()
+        rec["ts"] = round(now, 2)
         tmp = out + ".tmp"
         with open(tmp, "w") as f:
             json.dump(rec, f)
         os.replace(tmp, out)
         if once:
             break
-        time.sleep(period)
+        delay = next_delay(rec, cfg, now, period, misses)
+        misses = 0 if complete(rec, cfg, now) else misses + 1
+        if delay < period:
+            print(f"[conditions] incomplete, retrying in {delay:g}s", flush=True)
+        time.sleep(delay)
 
 
 if __name__ == "__main__":
