@@ -11,6 +11,7 @@ export const CARD_MIN={0.85:300,1:340,1.25:400,1.5:460};
 export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},lanes=null,onGeometry=()=>{}}){
   const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'}),toasts=el('div',{class:'display-toast-lane'});
   let scale=1,allowed=true,disposed=false,selected=null,context={};
+  const capsKey=()=>['imageAssets','galleryAssets','localVideo','localAudio'].map(k=>capabilities[k]===true?1:0).join('');
   // Toast keys already laid out once. Only arrivals may retire toasts for lane capacity: when the lane shrinks
   // under existing toasts (a face page change, a text-scale step) the overflow is hidden, still queued with its TTL
   // running, and comes back when capacity returns or a visible toast expires (face-pages spec 8.2).
@@ -106,7 +107,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
       const placement=row.message.placement,isToast=placement==='toast';
       const width=isToast?toastWidth:laneWidth;
       const height=isToast?Math.floor((noticeHeight-Math.max(0,notices.length-1)*8)/notices.length):foregroundHeight;
-      const fingerprint=JSON.stringify(row.message)+'|'+width+'|'+height+'|'+scale;
+      const fingerprint=JSON.stringify(row.message)+'|'+width+'|'+height+'|'+scale+'|'+capsKey();
       let window=windows.get(row.key);
       if(window&&window.fingerprint!==fingerprint){window.view.dispose();windows.delete(row.key);window=null;}
       if(!window){
@@ -132,6 +133,8 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     queue,
     show(publisher,message){const id=queue.show(publisher,message);selected=id;render();return id;},
     apply(frame,settings={}){queue.apply(frame);if([.85,1,1.25,1.5].includes(settings.textScale))scale=settings.textScale;render();},tick:render,
+    /* Live capability changes (media-v1 display.assets): cards rebuild so an image never shows without them. */
+    setCapabilities(value){const next={...capabilities,...value};if(JSON.stringify(next)===JSON.stringify(capabilities))return;capabilities=next;render();},
     setLanes(value){lanes=value&&{main:{...value.main},toast:{...value.toast},max:value.max};render();},
     setTextScale(value){if(![.85,1,1.25,1.5].includes(value))throw new TypeError('Unsupported text scale');scale=value;for(const v of windows.values())v.view.setTextScale(scale);render();},
     setContext(value){context=value;for(const v of windows.values())v.view.setContext(value);},

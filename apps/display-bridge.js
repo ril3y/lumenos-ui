@@ -17,11 +17,13 @@
  * before each wait: the kiosk polls faster while a voice state is open.
  * onClock({ok, clock, started}) reports display.clock (clock contract v1) of every good poll with the request's start
  * time (performance.now), and {ok:false} after a failed poll, so a countdown never outlives its feed unmarked.
+ * onCapabilities({ok, challenge, assets, generation}) reports media-v1 display.capability_challenge and display.assets of
+ * every good poll, and {ok:false} after a failed poll (the renderer then turns images off).
  * onSetup({ok, setup}) reports the new-owner setup guidance object of every poll (ok:true) and every failed poll
  * (ok:false, so the face drops a shown address instead of keeping a stale one). */
 export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
-export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},interval=1000,
+export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},onCapabilities=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
   let stopped=false,timer=null,busy=false,frame=null,controller=null,faceBusy=false,faceFailed=null,faceController=null;
   // shown: key of what onFace last applied (undefined before the first frame, null for DEFAULT-by-no-tag).
@@ -83,13 +85,15 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
         present:['indicator','voice'].some(k=>k in value||k in nest),started});}catch{}
       // Clock (clock contract v1): display.clock with the request start, before the cards for the same reason.
       try{onClock({ok:true,clock:nest.clock??value.clock,started});}catch{}
+      try{onCapabilities({ok:true,challenge:nest.capability_challenge??value.capability_challenge,assets:nest.assets??value.assets,
+        generation:typeof nest.generation==='string'||typeof nest.generation==='number'?String(nest.generation):null});}catch{}
       const previous=frame;frame=value.display;
       try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;
       onSettings(value.settings,value.revision);onStatus('connected');
       try{onSetup({ok:true,setup:value.setup});}catch{}
       onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
-    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}}}
+    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}}}
     finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,typeof interval==='function'?interval():interval);}}
   }
   return {

@@ -397,3 +397,18 @@ test('page switch to a smaller toast slot hides overflow toasts (queued, TTL run
   assert.deepEqual(dismissed,['t1'],'an arrival still retires the oldest for capacity, one per arrival');
   assert.deepEqual(queued(),['t2','t4']);assert.equal(shown(),1);
 });
+
+test('media-v1: image availability follows control live, galleries need both flags, caption stands in otherwise',()=>{
+  const {root,display}=surface();
+  display.show('sample-agent',message('image',{asset_id:'m_'+'1'.repeat(32),caption:'Harbor at dawn'}));
+  assert.ok(nodes(root).every(n=>n.tag!=='img'));assert.match(root.textContent,/Harbor at dawn/);
+  display.setCapabilities({imageAssets:true,galleryAssets:false});
+  assert.equal(nodes(root).find(n=>n.tag==='img').attributes.src,'/api/display/assets/m_'+'1'.repeat(32));
+  display.setCapabilities({imageAssets:false,galleryAssets:false});                    // a failed poll turns it off
+  assert.ok(nodes(root).every(n=>n.tag!=='img'));
+  display.setCapabilities({imageAssets:true,galleryAssets:false});
+  display.show('sample-agent',message('gallery',{images:[{asset_id:'m_'+'2'.repeat(32),caption:'One'},{asset_id:'m_'+'3'.repeat(32)}]},{replace:true}));
+  assert.ok(nodes(root).every(n=>n.tag!=='img'));                                         // no gallery support yet
+  display.setCapabilities({imageAssets:true,galleryAssets:true});
+  assert.equal(nodes(root).filter(n=>n.tag==='img').length,1);
+});

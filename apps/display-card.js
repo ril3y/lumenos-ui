@@ -9,7 +9,8 @@ const chunks=(values,n)=>{const out=[];for(let i=0;i<values.length;i+=n)out.push
 const titleFor={text:'Message',list:'List',image:'Image',gallery:'Gallery',table:'Table',media:'Video',audio:'Sound',notify:'Notice'};
 export function createDisplayCard({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},bounds=null,onLayout=()=>{},remainingFor=null}) {
   const queue=createDisplayQueue({clock});
-  const caps=Object.freeze({imageAssets:capabilities.imageAssets===true,localVideo:capabilities.localVideo===true,
+  const caps=Object.freeze({imageAssets:capabilities.imageAssets===true,galleryAssets:capabilities.imageAssets===true&&capabilities.galleryAssets===true,
+                            localVideo:capabilities.localVideo===true,
                             localAudio:capabilities.localAudio===true});
   let selected=null,page=0,identity='',disposed=false,allowed=true,pages=[],textScale=1,pageSince=clock(),dotsKey='',fitCap=Infinity,fitFor='',textLines=0;
   const contextClock=el('span'),contextWeather=el('span');
@@ -66,8 +67,8 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     }
     return [data];
   }
-  function image(data,fit='contain'){
-    if(!caps.imageAssets)return el('p',{class:'display-unavailable'},'Image display unavailable: no admitted asset bridge.');
+  function image(data,fit='contain',allowed=caps.imageAssets){
+    if(!allowed)return el('p',{class:'display-unavailable'},data.caption?data.caption:'Image unavailable right now.');
     const error=el('p',{class:'display-unavailable',hidden:true},'Image unavailable');
     const picture=el('img',{class:'display-image fit-'+fit,src:'/api/display/assets/'+data.asset_id,
       alt:data.caption||'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});
@@ -101,7 +102,7 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
         item.thumb_asset_id&&caps.imageAssets?image({asset_id:item.thumb_asset_id}):null,item.link?QRLink(item.link):null]):null,
     ])):el('p',{},'No items to show.'))];
     if(type==='image')return [image(content,content.fit)];
-    if(type==='gallery')return [image(value,content.fit)];
+    if(type==='gallery')return [image(value,content.fit,caps.galleryAssets)];
     if(type==='table')return [el('table',{class:'display-table'},[
       el('thead',{},el('tr',{},value.columns.map(c=>el('th',{scope:'col'},el('div',{class:'display-cell',title:c.label},c.label))))),
       el('tbody',{},value.rows.map(row=>el('tr',{},value.columns.map(c=>el('td',{},el('div',{class:'display-cell',title:row[c.index]},row[c.index])))))),

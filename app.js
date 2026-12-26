@@ -12,6 +12,7 @@
  */
 "use strict";
 import {createDisplayBridge} from "./apps/display-bridge.js";
+import {createCapabilityReporter,parseAssets} from "./apps/display-capabilities.js";
 import {createAppShell} from "./apps/shell.js";
 import {Icon, el} from "./apps/components.js";
 import {renderMarkdown, liveCards} from "./apps/markdown.js";
@@ -67,7 +68,14 @@ let savedSettings=null;
 const setupCard=createSetupCard({host:byId("setupLayer"),blocked:()=>
   !byId("agentDisplay").hidden||!byId("cards").hidden||screen.classList.contains("asleep")||
   document.body.classList.contains("quiet-dark")||!!document.querySelector("#voiceLayer .voice-modal:not([hidden])")});
-displayBridge=createDisplayBridge({onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+/* Images (media-v1): report what this renderer can draw; show images only while control says they are available. */
+const capabilityReporter=createCapabilityReporter();
+function applyCapabilities(feed){
+  const assets=feed.ok?parseAssets(feed.assets):{images:false,galleries:false};
+  agentDisplay.setCapabilities({imageAssets:assets.images,galleryAssets:assets.galleries});
+  if(feed.ok)capabilityReporter.observe({challenge:feed.challenge,controlGeneration:feed.generation});
+}
+displayBridge=createDisplayBridge({onCapabilities:applyCapabilities,onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));clock.refit();apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
@@ -303,7 +311,7 @@ function boot() {
   greetWordmark();                       // one greeting on boot
   byId("appsButton").append(Icon("settings"));
   byId("appsButton").addEventListener("click",()=>apps.open("settings"));
-  window.addEventListener("pagehide",()=>{displayBridge.stop();voicePoll.stop();voiceAck.stop();clock.stop();apps.dispose();},{once:true});
+  window.addEventListener("pagehide",()=>{capabilityReporter.stop();displayBridge.stop();voicePoll.stop();voiceAck.stop();clock.stop();apps.dispose();},{once:true});
   displayBridge.start();
   pollState(); setInterval(pollState, 2000);
   pollConditions();
