@@ -1,0 +1,147 @@
+/* Clock surfaces (clock contract v1): the next-alarm glyph, a timers panel and the protected ringing alert.
+ *
+ * - Glyph: "⏰ 7:00 AM" in the bottom safe margin, left of the mic glyph, only while an alarm is armed. When the
+ *   clock is waiting for trusted time it says so instead ("⏰ waiting for time"): an alarm is held, not armed.
+ * - Timers: one panel listing every live clock timer (never several competing Main entries). Running timers
+ *   count down locally at 1 Hz from the model's conservatively mapped deadline; paused show their remaining time.
+ * - Ringing: a protected platform surface above agent cards, toasts and Stage, below the privacy (mic) glyph.
+ *   It is not a display card: dismiss/DELETE and regions-v2 retirement cannot remove it; only the clock's state
+ *   ends it. It always says what is ringing and what stops it (Riley: no sound without a message).
+ *
+ * ACK (POST /api/display/clock-ack): {schema:1, boot_id, generation, ring_id, revision, shown}. shown:true only
+ * after two animation frames following the paint of that exact ring at that state revision, the document visible
+ * and the display known awake; re-sent every ACTIVE_MS while ringing. A stale clock, a hidden document or an
+ * unpainted commit sends shown:false. Nothing is sent when nothing rings. */
+import {el} from './components.js';
+import {createClockModel,formatRemaining,ringingTitle,ringingHelp} from './clock-state.js';
+export const CLOCK_ACK_URL='/api/display/clock-ack',ACTIVE_MS=1000,FALLBACK_MS=300,TICK_MS=1000,TIMER_ROWS=3;
+
+export async function postClockAck(body,{fetchImpl=fetch,timeoutMs=1500}={}){
+  const pending=new AbortController(),timeout=setTimeout(()=>pending.abort(),timeoutMs);
+  try{
+    const response=await fetchImpl(CLOCK_ACK_URL,{method:'POST',headers:{'Content-Type':'application/json','X-LumenOS-Request':'1'},
+      body:JSON.stringify(body),credentials:'omit',cache:'no-store',signal:pending.signal});
+    return !!response?.ok;
+  }catch{return false;}
+  finally{clearTimeout(timeout);}
+}
+
+/* ACK timing for the ringing surface, same discipline as the voice ACK (apps/voice-ack.js). */
+export function createClockAck({send,isVisible=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
+  let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false;
+  const same=(a,b)=>a&&b&&a.boot_id===b.boot_id&&a.generation===b.generation&&a.ring_id===b.ring_id&&a.revision===b.revision;
+  function emit(){
+    clearTimer(beat);beat=null;
+    if(stopped||!drawn)return;
+    // A pending commit for the same ring that takes the alert off glass caps the confirmation at once.
+    const shown=drawn.shown&&drawn.painted&&isVisible()===true&&!(same(pending,drawn)&&!pending.shown);
+    send({schema:1,boot_id:drawn.boot_id,generation:drawn.generation,ring_id:drawn.ring_id,revision:drawn.revision,shown});
+    beat=setTimer(emit,ACTIVE_MS);
+  }
+  function land(id,painted){
+    if(id!==token||!pending||(drawn&&drawn.id===id&&(drawn.painted||!painted)))return;
+    if(painted){clearTimer(fallback);fallback=null;}
+    drawn={...pending,id,painted};emit();
+  }
+  return {
+    /* ring: null (nothing ringing) or {boot_id, generation, ring_id, revision, shown:bool} for what was just committed. */
+    committed(ring){
+      if(stopped)return;
+      const id=++token;
+      if(!ring){pending=null;drawn=null;clearTimer(beat);beat=null;clearTimer(fallback);fallback=null;return;}
+      pending={boot_id:ring.boot_id,generation:ring.generation,ring_id:ring.ring_id,revision:ring.revision,shown:ring.shown===true};
+      clearTimer(fallback);fallback=setTimer(()=>land(id,false),FALLBACK_MS);
+      frame(()=>frame(()=>land(id,true)));
+      if(drawn&&same(drawn,pending)&&drawn.shown&&!pending.shown)emit();
+    },
+    visibility(){if(pending)this.committed(pending);},
+    last(){if(!drawn)return null;const {id,...rest}=drawn;return rest;},
+    stop(){stopped=true;clearTimer(beat);clearTimer(fallback);},
+  };
+}
+
+const glyphText=v=>{
+  if(v.health!=='ok')return null;
+  if(v.timeState==='waiting_for_time'||v.timeState==='uncertain')return v.nextAlarm?'⏰ waiting for the time':null;
+  return v.nextAlarm?`⏰ ${v.nextAlarm.local}`:null;
+};
+
+export function createClockOverlay({host,reporter=null,model=createClockModel(),now=()=>performance.now(),
+  setTimer=setTimeout,clearTimer=clearTimeout,isVisible=()=>document.visibilityState!=='hidden'}){
+  const glyph=el('div',{class:'clock-glyph',hidden:true,'aria-live':'polite'});
+  const timers=el('div',{class:'clock-timers',hidden:true,'aria-label':'Timers'});
+  const kicker=el('div',{class:'clock-ring-kicker'}),title=el('div',{class:'clock-ring-title'}),help=el('div',{class:'clock-ring-help'});
+  const ring=el('div',{class:'clock-ring',hidden:true,role:'alert'},[el('div',{class:'clock-ring-body'},[kicker,title,help])]);
+  const more=el('div',{class:'clock-timers-more',hidden:true});
+  host.replaceChildren(el('div',{class:'clock-canvas'},[timers,glyph,ring]));
+  timers.append(more);
+  host.classList.add('clock-layer');
+  let tick=null,last=null,rows=new Map();
+
+  function renderTimers(all){
+    timers.hidden=!all.length;
+    // Ringing first, then soonest to finish; at most TIMER_ROWS rows, the rest summarised.
+    const order=t=>t.state==='ringing'?-1:t.state==='paused'?1e15+t.remainingMs:t.remainingMs;
+    const list=[...all].sort((a,b)=>order(a)-order(b)).slice(0,TIMER_ROWS);
+    more.hidden=all.length<=TIMER_ROWS;more.textContent=`+${all.length-TIMER_ROWS} more`;
+    const keep=new Set();
+    for(const t of list){
+      keep.add(t.id);
+      let row=rows.get(t.id);
+      if(!row){
+        row={node:el('div',{class:'clock-timer'}),label:el('span',{class:'clock-timer-label'}),time:el('span',{class:'clock-timer-time'}),
+             bar:el('span',{class:'clock-timer-bar'},[el('span',{class:'clock-timer-fill'})])};
+        row.node.append(row.label,row.time,row.bar);rows.set(t.id,row);
+      }
+      timers.insertBefore(row.node,more);        // keep the sorted order
+      row.node.dataset.state=t.state;
+      row.label.textContent=t.label||'Timer';
+      row.time.textContent=t.state==='ringing'?'Done':formatRemaining(t.remainingMs)+(t.state==='paused'?' paused':'');
+      const frac=t.durationMs>0?Math.min(1,Math.max(0,t.remainingMs/t.durationMs)):0;
+      row.bar.firstChild.style.transform=`scaleX(${frac.toFixed(4)})`;
+    }
+    for(const [id,row] of rows)if(!keep.has(id)){row.node.remove();rows.delete(id);}
+  }
+
+  function render(){
+    const v=model.view(now());last=v;
+    const g=glyphText(v);glyph.hidden=!g;glyph.textContent=g||'';
+    renderTimers(v.health==='ok'?v.timers:[]);
+    let ack=null;
+    if(v.ringing&&v.health==='ok'){
+      ring.hidden=false;ring.dataset.state='ringing';
+      kicker.textContent=v.ringing.occurrences.some(o=>o.kind==='alarm')?'Alarm':'Timer';
+      title.textContent=ringingTitle(v.ringing);
+      help.textContent=ringingHelp(v.settings);
+      ack={...v.ringing,shown:isVisible()};
+    }else if(v.health==='unavailable'&&(ring.dataset.state==='ringing'||ring.dataset.state==='unavailable')){
+      // The alert was up and the clock stopped answering: say so, never confirm it as shown.
+      kicker.textContent='Alarm';title.textContent='Alarm service not responding';help.textContent='Press the button to stop.';
+      ring.dataset.state='unavailable';
+    }else{
+      ring.hidden=true;ring.dataset.state='';
+    }
+    if(reporter){
+      if(ack)reporter.committed(ack);
+      else if(ring.dataset.state==='unavailable'&&reporter.last())reporter.committed({...reporter.last(),shown:false});
+      else reporter.committed(null);
+    }
+    schedule(v);
+  }
+
+  function schedule(v){
+    clearTimer(tick);tick=null;
+    const live=v.health==='ok'&&(v.ringing||v.timers.some(t=>t.state==='running'));
+    if(live&&isVisible())tick=setTimer(render,TICK_MS);     // 1 Hz, and only while something moves and is seen
+  }
+
+  return {
+    /* raw: the poll's display.clock (undefined from an older control = absent); started: performance.now() at the
+     * request start. */
+    apply(raw,started){model.update(raw===undefined?null:raw,started);render();},
+    unavailable(){model.unavailable();render();},
+    visibility(){render();reporter?.visibility();},
+    view(){return last;},
+    stop(){clearTimer(tick);reporter?.stop();},
+  };
+}
