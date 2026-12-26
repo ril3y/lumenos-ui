@@ -20,6 +20,7 @@ import {createFace,formatTime,formatDate} from "./apps/face.js";
 import {createVoiceOverlay} from "./apps/voice-overlay.js";
 import {createAckReporter} from "./apps/voice-ack.js";
 import {postVoiceAck,createIndicatorPoller} from "./apps/voice-transport.js";
+import {createClockOverlay,createClockAck,postClockAck} from "./apps/clock-overlay.js";
 import {createSetupCard} from "./apps/setup-card.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -53,16 +54,23 @@ document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 // wake must be drawn well inside control's 1.5 s ACK wait); off otherwise. The 1 s display poll always carries the
 // same fields, so an armed mic is picked up from there and the fast poll starts on its own.
 const VOICE_POLL={listening:200,thinking:500,armed:500};
+/* Clock (mirror-notes/contracts/clock-v1.md): next-alarm glyph, timers panel and the protected ringing alert. */
+const clockAck=createClockAck({send:(body)=>{postClockAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('clockLayer').isConnected&&displayAwake,
+  isCurrent:(ref)=>clock.confirms(ref)});   // rechecked after paint and on every heartbeat
+// "Hey Lumen" is offered as a way to stop only while the mic glyph says the wake word is actually listening.
+const clock=createClockOverlay({host:byId('clockLayer'),reporter:clockAck,isVisible:()=>document.visibilityState!=='hidden'&&displayAwake,
+  voiceReady:()=>!!document.querySelector('#voiceLayer .voice-glyph[data-kind="mic-listening"]:not([hidden])')});
+document.addEventListener('visibilitychange',()=>clock.visibility());
 const voicePoll=createIndicatorPoller({intervalFor:()=>VOICE_POLL[voice.activity()],onFeed:(feed)=>{voice.apply(feed);voicePoll.kick();}});
 let savedSettings=null;
 /* New-owner setup guidance (apps/setup-card.js): agent cards, legacy pages, the voice panel and sleep win. */
 const setupCard=createSetupCard({host:byId("setupLayer"),blocked:()=>
   !byId("agentDisplay").hidden||!byId("cards").hidden||screen.classList.contains("asleep")||
   document.body.classList.contains("quiet-dark")||!!document.querySelector("#voiceLayer .voice-modal:not([hidden])")});
-displayBridge=createDisplayBridge({onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+displayBridge=createDisplayBridge({onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
-    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
+    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));clock.refit();apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
   }
 }});
 
@@ -125,7 +133,7 @@ let wasAwake = true, greetTimer = null;
 function setAwake(awake) {
   screen.classList.toggle("asleep", !awake);
   const knownAwake=awake!==false;
-  if(knownAwake!==displayAwake){displayAwake=knownAwake;voiceAck.visibility();}   // re-ACK at once on the flip
+  if(knownAwake!==displayAwake){displayAwake=knownAwake;voiceAck.visibility();clock.visibility();}   // re-ACK at once on the flip
   if (awake && !wasAwake) greetWordmark();   // show the wordmark briefly on wake
   wasAwake = awake;
 }
@@ -295,7 +303,7 @@ function boot() {
   greetWordmark();                       // one greeting on boot
   byId("appsButton").append(Icon("settings"));
   byId("appsButton").addEventListener("click",()=>apps.open("settings"));
-  window.addEventListener("pagehide",()=>{displayBridge.stop();voicePoll.stop();voiceAck.stop();apps.dispose();},{once:true});
+  window.addEventListener("pagehide",()=>{displayBridge.stop();voicePoll.stop();voiceAck.stop();clock.stop();apps.dispose();},{once:true});
   displayBridge.start();
   pollState(); setInterval(pollState, 2000);
   pollConditions();

@@ -1,0 +1,2206 @@
+{
+  "schema": 1,
+  "valid": [
+    {
+      "id": "idle",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 0
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 0,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": null,
+          "timers": [],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "running-and-next-alarm",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "paused",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 3
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 3,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "paused",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 2,
+              "deadline_boot_ms": null,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "alarm-and-timer-ringing",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 5
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 5,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": null,
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            }
+          ],
+          "ringing": {
+            "ring_id": "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "started_boot_ms": 160000,
+            "stop_boot_ms": 760000,
+            "volume_pct": 40,
+            "ramp_s": 10,
+            "sound": "chime",
+            "audible": true,
+            "wake_screen": true,
+            "screen_failure": "ring_anyway",
+            "occurrences": [
+              {
+                "kind": "timer",
+                "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "Tea"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "Morning"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "snoozed-timer-and-alarm",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 6
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 6,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:09",
+            "utc": "2026-12-26T07:09:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 540000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 4,
+              "deadline_boot_ms": 700000,
+              "remaining_ms": 540000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "stale-health",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": false,
+          "age_ms": 5001,
+          "seq": 1,
+          "state_revision": 6
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 6,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:09",
+            "utc": "2026-12-26T07:09:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 540000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 4,
+              "deadline_boot_ms": 700000,
+              "remaining_ms": 540000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "mismatched-health-revision",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": false,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 0
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 6,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:09",
+            "utc": "2026-12-26T07:09:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 540000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 4,
+              "deadline_boot_ms": 700000,
+              "remaining_ms": 540000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "foreign-health-generation",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": false,
+          "age_ms": null,
+          "seq": null,
+          "state_revision": null
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 6,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:09",
+            "utc": "2026-12-26T07:09:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 540000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 4,
+              "deadline_boot_ms": 700000,
+              "remaining_ms": 540000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "future-health",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": false,
+          "age_ms": null,
+          "seq": null,
+          "state_revision": null
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 6,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:09",
+            "utc": "2026-12-26T07:09:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 540000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 4,
+              "deadline_boot_ms": 700000,
+              "remaining_ms": 540000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "waiting-for-time",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 1000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 7
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "22222222-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 7,
+          "observed_boot_ms": 1000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "uncertain",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:09",
+            "utc": "2026-12-26T07:09:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 540000,
+              "state": "waiting_for_time",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 4,
+              "deadline_boot_ms": null,
+              "remaining_ms": null
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "interrupted-without-wall-basis",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 1000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 1000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "uncertain",
+            "zone": "UTC",
+            "last_trusted_utc": null
+          },
+          "next_alarm": null,
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Untrusted timer",
+              "duration_ms": 60000,
+              "state": "interrupted",
+              "audible": false,
+              "wake_screen": false,
+              "revision": 1,
+              "deadline_boot_ms": null,
+              "remaining_ms": null
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "maximum-wide-label",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 5
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 5,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": null,
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            }
+          ],
+          "ringing": {
+            "ring_id": "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "started_boot_ms": 160000,
+            "stop_boot_ms": 760000,
+            "volume_pct": 40,
+            "ramp_s": 10,
+            "sound": "chime",
+            "audible": true,
+            "wake_screen": true,
+            "screen_failure": "ring_anyway",
+            "occurrences": [
+              {
+                "kind": "timer",
+                "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "maximum-resources",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 5
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 5,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": null,
+          "timers": [
+            {
+              "id": "t_00000000000000000000000000000000",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000001",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000002",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000003",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000004",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000005",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000006",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000007",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000008",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_00000000000000000000000000000009",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_0000000000000000000000000000000a",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_0000000000000000000000000000000b",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_0000000000000000000000000000000c",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_0000000000000000000000000000000d",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_0000000000000000000000000000000e",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            },
+            {
+              "id": "t_0000000000000000000000000000000f",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            }
+          ],
+          "ringing": {
+            "ring_id": "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "started_boot_ms": 160000,
+            "stop_boot_ms": 760000,
+            "volume_pct": 40,
+            "ramp_s": 10,
+            "sound": "chime",
+            "audible": true,
+            "wake_screen": true,
+            "screen_failure": "ring_anyway",
+            "occurrences": [
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000000",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000001",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000002",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000003",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000004",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000005",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000006",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000007",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000008",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_00000000000000000000000000000009",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_0000000000000000000000000000000a",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_0000000000000000000000000000000b",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_0000000000000000000000000000000c",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_0000000000000000000000000000000d",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_0000000000000000000000000000000e",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "timer",
+                "id": "t_0000000000000000000000000000000f",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000000",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000001",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000002",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000003",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000004",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000005",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000006",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000007",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000008",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000009",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000000a",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000000b",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000000c",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000000d",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000000e",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000000f",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000010",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000011",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000012",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000013",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000014",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000015",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000016",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000017",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000018",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_00000000000000000000000000000019",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000001a",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000001b",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000001c",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000001d",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000001e",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_0000000000000000000000000000001f",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "maximum-utf8-label",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 160000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 5
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 5,
+          "observed_boot_ms": 160000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": null,
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "ringing",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 3,
+              "deadline_boot_ms": null,
+              "remaining_ms": 0
+            }
+          ],
+          "ringing": {
+            "ring_id": "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "started_boot_ms": 160000,
+            "stop_boot_ms": 760000,
+            "volume_pct": 40,
+            "ramp_s": 10,
+            "sound": "chime",
+            "audible": true,
+            "wake_screen": true,
+            "screen_failure": "ring_anyway",
+            "occurrences": [
+              {
+                "kind": "timer",
+                "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "éééééééééééééééééééé"
+              },
+              {
+                "kind": "alarm",
+                "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "id": "schema-bool",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": true,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "boot-invalid",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "wrong",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "generation-uppercase",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "revision-bool",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": true,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "observation-float",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 1.5,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "time-state-unknown",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "guess",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-revision-bool",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": true,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-audible-number",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": 1,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-wake-number",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": 1,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-running-null",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": null
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-deadline-bool",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": true,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-label-too-long",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-label-control",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea\nAlarm",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    },
+    {
+      "id": "timer-id-wrong-kind",
+      "feed": {
+        "schema": 1,
+        "now_boot_ms": 100000,
+        "health": {
+          "fresh": true,
+          "age_ms": 100,
+          "seq": 1,
+          "state_revision": 2
+        },
+        "state": {
+          "schema": 1,
+          "boot_id": "11111111-2222-4333-8444-555555555555",
+          "generation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 2,
+          "observed_boot_ms": 100000,
+          "settings": {
+            "ambiguous_hour": "am",
+            "auto_stop_min": 10,
+            "builtin_voice_first": true,
+            "button_hold": "stop",
+            "button_hold_ms": 1000,
+            "button_tap": "snooze",
+            "fold_policy": "first",
+            "gap_policy": "next_valid",
+            "ramp_s": 10,
+            "screen_failure": "ring_anyway",
+            "snooze_min": 9,
+            "sound": "chime",
+            "volume_pct": 40,
+            "wake_screen": true,
+            "wakeword_stops": true
+          },
+          "time": {
+            "state": "trusted",
+            "zone": "UTC",
+            "last_trusted_utc": "2026-12-26T06:59:00.000Z"
+          },
+          "next_alarm": {
+            "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "local": "07:00",
+            "utc": "2026-12-26T07:00:00.000Z",
+            "zone": "UTC",
+            "offset": "+00:00"
+          },
+          "timers": [
+            {
+              "id": "a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "label": "Tea",
+              "duration_ms": 60000,
+              "state": "running",
+              "audible": true,
+              "wake_screen": true,
+              "revision": 1,
+              "deadline_boot_ms": 160000,
+              "remaining_ms": 60000
+            }
+          ],
+          "ringing": null
+        }
+      }
+    }
+  ]
+}

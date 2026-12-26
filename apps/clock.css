@@ -1,0 +1,60 @@
+/* Clock surfaces (apps/clock-overlay.js). Same canvas units as the voice layer (--vu = one pixel of 1080x1920)
+   and the brief's type ladder (120 / 64 / 48 / 36 / 28, times the owner's text scale). Black is mirror. */
+.clock-layer { position:fixed; inset:0; z-index:990; pointer-events:none; }      /* below the voice/mic layer (1000) */
+.clock-canvas {
+  --vu: calc(min(100vw, 56.25vh) / 1080); --vs: var(--text-scale, 1);
+  --c-ink: var(--face-ink, #f4f2ee); --c-soft: var(--face-soft, #a9a6a0); --c-accent: var(--face-accent, #c1f3e2);
+  position:absolute; left:50%; top:50%; width:calc(1080 * var(--vu)); height:calc(1920 * var(--vu)); transform:translate(-50%, -50%);
+  font-family:"Manrope", system-ui, sans-serif; color:var(--c-ink); -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+.clock-layer [hidden] { display:none !important; }
+
+/* Next alarm: bottom safe margin, left side (the mic glyph owns the centre). */
+.clock-glyph {
+  position:absolute; left:calc(60 * var(--vu)); bottom:calc(13 * var(--vu));
+  color:var(--c-soft); font-size:calc(28 * var(--vu) * var(--vs)); font-weight:500; line-height:1; white-space:nowrap;
+}
+
+/* Timers: one panel at the bottom of the middle field (ends at y 1420, clear of the forecast band that starts at
+   ~1460), growing upward. Black backing with a dissolving top edge so an agent card behind it never reads through. */
+.clock-timers {
+  position:absolute; left:calc(60 * var(--vu)); width:calc(960 * var(--vu)); bottom:calc((1920 - 1420) * var(--vu));
+  display:flex; flex-direction:column; gap:calc(18 * var(--vu)); padding-top:calc(40 * var(--vu)); background:#000;
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 calc(36 * var(--vu)));
+          mask-image:linear-gradient(to bottom, transparent 0, #000 calc(36 * var(--vu)));
+}
+.clock-timers-more { color:var(--c-soft); font-size:calc(28 * var(--vu) * var(--vs)); }
+.clock-timer { display:grid; grid-template-columns:1fr auto; align-items:baseline; column-gap:calc(24 * var(--vu)); row-gap:calc(10 * var(--vu)); }
+.clock-timer-label { font-size:calc(36 * var(--vu) * var(--vs)); color:var(--c-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.clock-timer-time { font-size:calc(64 * var(--vu) * var(--vs)); font-weight:600; letter-spacing:-.01em; }
+.clock-timer-bar { grid-column:1 / -1; height:calc(4 * var(--vu)); background:rgba(255,255,255,.12); border-radius:calc(2 * var(--vu)); overflow:hidden; }
+.clock-timer-fill { display:block; height:100%; background:var(--c-accent); transform-origin:left center; transition:transform 1s linear; }
+.clock-timer[data-state="paused"] .clock-timer-time { color:var(--c-soft); }
+.clock-timer[data-state="ringing"] .clock-timer-time { color:var(--c-accent); }
+
+/* Ringing: protected, the middle field, opaque black so nothing reads through; edges dissolve like the voice modal. */
+.clock-ring {
+  position:absolute; left:0; width:calc(1080 * var(--vu)); top:calc(430 * var(--vu)); height:calc(1020 * var(--vu));
+  display:flex; align-items:center; justify-content:center; background:#000;
+  /* Short edges: an agent card's title at the top of the middle field must not read through the alert. */
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 calc(10 * var(--vu)), #000 calc(100% - 10 * var(--vu)), transparent 100%);
+          mask-image:linear-gradient(to bottom, transparent 0, #000 calc(10 * var(--vu)), #000 calc(100% - 10 * var(--vu)), transparent 100%);
+}
+.clock-ring-body { box-sizing:border-box; max-height:100%; display:flex; flex-direction:column; align-items:center; text-align:center; gap:calc(36 * var(--vu)); padding:0 calc(60 * var(--vu)); }
+.clock-ring-kicker { color:var(--c-accent); font-size:calc(36 * var(--vu) * var(--vs)); font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
+/* --fit (0.25..1) is set by the overlay so any valid label at any text scale stays inside the protected area. */
+.clock-ring-title { font-size:calc(120 * var(--vu) * var(--vs) * var(--fit, 1)); font-weight:600; line-height:1.05; letter-spacing:-.02em; overflow-wrap:anywhere; }
+.clock-ring-help { color:var(--c-soft); font-size:calc(36 * var(--vu) * var(--vs)); line-height:1.35; max-width:calc(860 * var(--vu)); }
+.clock-ring[data-state="unavailable"] .clock-ring-kicker { color:var(--c-soft); }
+/* The alert breathes slowly so it reads as live without flashing (no strobing on a mirror at night). */
+@media (prefers-reduced-motion: no-preference) {
+  .clock-ring[data-state="ringing"] .clock-ring-kicker { animation:clock-breathe 2.4s ease-in-out infinite; }
+}
+@keyframes clock-breathe { 50% { opacity:.45; } }
+
+/* Timers held across a restart (no trusted time yet, or interrupted): a quiet status, not a countdown. */
+.clock-timer[data-state="waiting_for_time"] .clock-timer-time,
+.clock-timer[data-state="interrupted"] .clock-timer-time {
+  font-size:calc(36 * var(--vu) * var(--vs)); color:var(--c-soft); font-weight:400;
+}
