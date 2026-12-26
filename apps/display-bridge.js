@@ -14,10 +14,12 @@
  * no rules, so the renderer degrades to today's single-page face. A preview is a one-page projection with rules
  * disabled. onGeneration(generation) reports display.generation after every poll (the motion latch resets on it).
  * onVoice({indicator, voice, present, started}) reports the voice fields of every good poll. interval may be a function (ms), read
- * before each wait: the kiosk polls faster while a voice state is open. */
+ * before each wait: the kiosk polls faster while a voice state is open.
+ * onSetup({ok, setup}) reports the new-owner setup guidance object of every poll (ok:true) and every failed poll
+ * (ok:false, so the face drops a shown address instead of keeping a stale one). */
 export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
-export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},interval=1000,
+export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
   let stopped=false,timer=null,busy=false,frame=null,controller=null,faceBusy=false,faceFailed=null,faceController=null;
   // shown: key of what onFace last applied (undefined before the first frame, null for DEFAULT-by-no-tag).
@@ -81,8 +83,9 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;
       onSettings(value.settings,value.revision);onStatus('connected');
+      try{onSetup({ok:true,setup:value.setup});}catch{}
       onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
-    }catch{if(!stopped)onStatus('unavailable');}
+    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}}}
     finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,typeof interval==='function'?interval():interval);}}
   }
   return {

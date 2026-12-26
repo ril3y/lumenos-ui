@@ -198,6 +198,14 @@ def next_delay(rec, cfg, now, period, misses):
     return min(period, RETRY_DELAYS[min(misses, len(RETRY_DELAYS) - 1)])
 
 
+def due(last, key, now, period):
+    """A source is fetched when it has no good value yet or its value is a period old.
+
+    A retry for a missing tide therefore does not refetch weather that is still fresh."""
+    got = last.get(key)
+    return got is None or not (0 <= now - got[1] < period)
+
+
 def main():
     cfg = load_conf()
     out = cfg["CONDITIONS_OUT"]
@@ -206,18 +214,22 @@ def main():
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     print(f"[conditions] out={out} loc={cfg['LOC_NAME']} station={cfg['TIDE_STATION']} period={period}s", flush=True)
     misses = 0
+    last = {}  # source -> (value, monotonic time it was fetched)
     while True:
+        for key, fetch in (("weather", fetch_weather), ("tide", fetch_tide)):
+            if key == "tide" and not cfg["TIDE_STATION"]:
+                continue
+            if not due(last, key, time.monotonic(), period):
+                continue
+            try:
+                value = fetch(cfg)
+                if value:
+                    last[key] = (value, time.monotonic())
+            except Exception as e:
+                print(f"[conditions] {key} failed: {e}", file=sys.stderr)
         rec = {"ok": False}
-        try:
-            rec["weather"] = fetch_weather(cfg)
-        except Exception as e:
-            print(f"[conditions] weather failed: {e}", file=sys.stderr)
-        try:
-            tide = fetch_tide(cfg)
-            if tide:
-                rec["tide"] = tide
-        except Exception as e:
-            print(f"[conditions] tide failed: {e}", file=sys.stderr)
+        for key, (value, _) in last.items():
+            rec[key] = value
         rec["ok"] = ("weather" in rec) or ("tide" in rec)
         # Stamp after the fetch: the clock may have been set while it ran.
         now = time.time()
@@ -229,7 +241,14 @@ def main():
         if once:
             break
         delay = next_delay(rec, cfg, now, period, misses)
-        misses = 0 if complete(rec, cfg, now) else misses + 1
+        if complete(rec, cfg, now):
+            misses = 0
+            # Align the sources on the older fetch so the next wake (one period on) refreshes
+            # both together; a tide that arrived on a retry is never two periods stale.
+            oldest = min(t for _, t in last.values())
+            last = {k: (v, oldest) for k, (v, _) in last.items()}
+        else:
+            misses += 1
         if delay < period:
             print(f"[conditions] incomplete, retrying in {delay:g}s", flush=True)
         time.sleep(delay)
