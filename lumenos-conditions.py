@@ -191,11 +191,30 @@ def complete(rec, cfg, now):
     return "weather" in rec and ("tide" in rec or not cfg["TIDE_STATION"])
 
 
-def next_delay(rec, cfg, now, period, misses):
-    """Seconds until the next fetch: the period after a complete result, else a short retry."""
+def next_delay(rec, cfg, now, period, misses, until_due=None):
+    """Seconds until the next fetch: after a complete result, when the first source falls
+    due (a period after its real fetch); else a short retry, never past that point."""
+    if until_due is None:
+        until_due = period
+    until_due = max(1.0, min(period, until_due))
     if complete(rec, cfg, now):
-        return period
-    return min(period, RETRY_DELAYS[min(misses, len(RETRY_DELAYS) - 1)])
+        return until_due
+    return min(until_due, RETRY_DELAYS[min(misses, len(RETRY_DELAYS) - 1)])
+
+
+def due(last, key, now, period, early=False):
+    """A source is fetched when it has no good value or its value is a period old.
+
+    A retry for a missing tide therefore does not refetch weather that is still fresh.
+    With early=True (another source is being fetched anyway) a value at least half a
+    period old is refreshed too, so sources that drifted apart converge on one wake."""
+    got = last.get(key)
+    if got is None:
+        return True
+    age = now - got[1]
+    if not 0 <= age < period:
+        return True
+    return early and age >= period / 2
 
 
 def main():
@@ -205,19 +224,37 @@ def main():
     once = "--once" in sys.argv[1:]
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     print(f"[conditions] out={out} loc={cfg['LOC_NAME']} station={cfg['TIDE_STATION']} period={period}s", flush=True)
+    sources = [("weather", fetch_weather)]
+    if cfg["TIDE_STATION"]:
+        sources.append(("tide", fetch_tide))
     misses = 0
+    # source -> (value, monotonic time of the fetch that produced it). Times are never
+    # rewritten: a value is published only while it is younger than one period.
+    last = {}
     while True:
+        mono = time.monotonic()
+        # Only a scheduled refresh (a value that reached its period) pulls the others along;
+        # a retry for a source that is still missing does not refetch fresh ones.
+        refreshing = any(key in last and due(last, key, mono, period) for key, _ in sources)
+        for key, fetch in sources:
+            if not due(last, key, mono, period, early=refreshing):
+                continue
+            try:
+                value = fetch(cfg)
+            except Exception as e:
+                value = None
+                print(f"[conditions] {key} failed: {e}", file=sys.stderr)
+            if value:
+                last[key] = (value, time.monotonic())
+            else:
+                # A refresh that failed leaves nothing to show: the old value is a period
+                # old, and republishing it under a new timestamp would call it current.
+                last.pop(key, None)
+        mono = time.monotonic()
         rec = {"ok": False}
-        try:
-            rec["weather"] = fetch_weather(cfg)
-        except Exception as e:
-            print(f"[conditions] weather failed: {e}", file=sys.stderr)
-        try:
-            tide = fetch_tide(cfg)
-            if tide:
-                rec["tide"] = tide
-        except Exception as e:
-            print(f"[conditions] tide failed: {e}", file=sys.stderr)
+        for key, (value, fetched) in last.items():
+            if 0 <= mono - fetched < period:
+                rec[key] = value
         rec["ok"] = ("weather" in rec) or ("tide" in rec)
         # Stamp after the fetch: the clock may have been set while it ran.
         now = time.time()
@@ -228,9 +265,12 @@ def main():
         os.replace(tmp, out)
         if once:
             break
-        delay = next_delay(rec, cfg, now, period, misses)
-        misses = 0 if complete(rec, cfg, now) else misses + 1
-        if delay < period:
+        until_due = min((period - (mono - fetched) for _, fetched in last.values()), default=period)
+        delay = next_delay(rec, cfg, now, period, misses, until_due)
+        if complete(rec, cfg, now):
+            misses = 0
+        else:
+            misses += 1
             print(f"[conditions] incomplete, retrying in {delay:g}s", flush=True)
         time.sleep(delay)
 

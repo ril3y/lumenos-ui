@@ -1,0 +1,9 @@
+{
+ "title": "The mirror shows where to set it up",
+ "items": [
+  "Until you first sign in, the mirror shows its setup address and a QR code: open it on a phone or computer on the same Wi-Fi",
+  "The card shows the certificate fingerprint so you can confirm the browser warning is this mirror, and hides itself whenever the address is not current",
+  "You can show the setup card again from the Display page",
+  "Weather and tides that fail to refresh show as unavailable and are retried soon, instead of an old forecast being shown as current"
+ ]
+}

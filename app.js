@@ -20,6 +20,7 @@ import {createFace,formatTime,formatDate} from "./apps/face.js";
 import {createVoiceOverlay} from "./apps/voice-overlay.js";
 import {createAckReporter} from "./apps/voice-ack.js";
 import {postVoiceAck,createIndicatorPoller} from "./apps/voice-transport.js";
+import {createSetupCard} from "./apps/setup-card.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -54,7 +55,11 @@ document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 const VOICE_POLL={listening:200,thinking:500,armed:500};
 const voicePoll=createIndicatorPoller({intervalFor:()=>VOICE_POLL[voice.activity()],onFeed:(feed)=>{voice.apply(feed);voicePoll.kick();}});
 let savedSettings=null;
-displayBridge=createDisplayBridge({onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+/* New-owner setup guidance (apps/setup-card.js): agent cards, legacy pages, the voice panel and sleep win. */
+const setupCard=createSetupCard({host:byId("setupLayer"),blocked:()=>
+  !byId("agentDisplay").hidden||!byId("cards").hidden||screen.classList.contains("asleep")||
+  document.body.classList.contains("quiet-dark")||!!document.querySelector("#voiceLayer .voice-modal:not([hidden])")});
+displayBridge=createDisplayBridge({onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
@@ -77,6 +82,7 @@ function greetingFor(h) {
 }
 function tick() {
   agentDisplay.tick();
+  setupCard.tick();
   const d = new Date();
   const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, "0");
