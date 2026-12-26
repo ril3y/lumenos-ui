@@ -6,6 +6,6 @@
   "You can show the setup card again from the Display page",
   "Weather and tides that fail to refresh show as unavailable and are retried soon, instead of an old forecast being shown as current",
   "The face only lets the screen switch off at Sleep time once it has really gone to sleep itself",
-  "Sleep time and quiet hours keep working on a mirror whose LumenOS is older than this update, and the mirror no longer re-checks a rejected dimmer every two seconds"
+  "Sleep time and quiet hours keep working on a mirror whose LumenOS is older than this update"
  ]
 }
