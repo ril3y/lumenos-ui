@@ -252,3 +252,15 @@ test('waiting_for_time / interrupted timers may have no remaining time', () => {
   const m=createClockModel();m.update(feed({timers:[held('interrupted')]}),0);
   assert.deepEqual(m.view(0).timers.map(t=>[t.state,t.remainingMs]),[['interrupted',null]]);
 });
+
+// ---------------------------------------------------------------- canonical fixture (core publisher-generated)
+test('canonical clock projection fixture: exact bytes, every valid accepted, every invalid refused', async () => {
+  const {readFileSync}=await import('node:fs');const {createHash}=await import('node:crypto');
+  const bytes=readFileSync(new URL('./fixtures/clock-projection.json',import.meta.url));
+  // Pinned in mirror-notes/contracts/clock-v1.md; copied from the core repo, never regenerated here.
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),'b178b08acec9c441ebb8a8609010f29f54747f3c26d88047c226275e2d68fe07');
+  const fx=JSON.parse(bytes);
+  assert.equal(fx.valid.length,14);assert.equal(fx.invalid.length,14);
+  for(const v of fx.valid)assert.equal(parseClock(v.feed).ok,true,v.id);
+  for(const v of fx.invalid)assert.equal(parseClock(v.feed).ok,false,v.id);
+});

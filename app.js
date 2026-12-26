@@ -70,7 +70,7 @@ const setupCard=createSetupCard({host:byId("setupLayer"),blocked:()=>
 displayBridge=createDisplayBridge({onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
-    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
+    savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));clock.refit();apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
   }
 }});
 

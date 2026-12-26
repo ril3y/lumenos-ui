@@ -145,6 +145,18 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
     for(const [id,row] of rows)if(!keep.has(id)){row.node.remove();rows.delete(id);}
   }
 
+  /* Shrink the title (never the DTO's label limit) until kicker + title + help fit inside the protected area at the
+   * current text scale; floor 0.25 of 120 px = 30 px, above the 28 px readability floor. */
+  const FIT_MIN=0.25,FIT_STEP=0.88,FIT_MARGIN=40;
+  function fitRing(){
+    const body=ring.firstChild;let fit=1;
+    title.style.setProperty('--fit','1');
+    if(ring.hidden||!ring.getClientRects().length)return;
+    const room=()=>ring.getBoundingClientRect().height-2*FIT_MARGIN;
+    const fits=()=>body.scrollHeight<=room()&&title.scrollWidth<=title.clientWidth+1;
+    while(!fits()&&fit>FIT_MIN){fit=Math.max(FIT_MIN,fit*FIT_STEP);title.style.setProperty('--fit',fit.toFixed(3));}
+  }
+
   function render(){
     const v=model.view(now());last=v;
     const g=glyphText(v);glyph.hidden=!g;glyph.textContent=g||'';
@@ -153,12 +165,13 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
     if(v.ringing&&v.health==='ok'){
       ring.hidden=false;ring.dataset.state='ringing';
       kicker.textContent=v.ringing.occurrences.some(o=>o.kind==='alarm')?'Alarm':'Timer';
-      title.textContent=ringingTitle(v.ringing);
-      help.textContent=ringingHelp(v.settings,{voiceReady:voiceReady()===true});
+      const words=ringingTitle(v.ringing),guide=ringingHelp(v.settings,{voiceReady:voiceReady()===true});
+      if(title.textContent!==words||help.textContent!==guide){title.textContent=words;help.textContent=guide;fitRing();}
       ack={...v.ringing,shown:isVisible()};
     }else if(v.health==='unavailable'&&(ring.dataset.state==='ringing'||ring.dataset.state==='unavailable')){
       // The alert was up and the clock stopped answering: say so, never confirm it as shown.
-      kicker.textContent='Alarm';title.textContent='Alarm service not responding';help.textContent='The sound stops by itself within a few seconds.';
+      kicker.textContent='Alarm';
+      if(title.textContent!=='Alarm service not responding'){title.textContent='Alarm service not responding';help.textContent='The sound stops by itself within a few seconds.';fitRing();}
       ring.dataset.state='unavailable';
     }else{
       ring.hidden=true;ring.dataset.state='';
@@ -183,6 +196,7 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
     apply(raw,started){model.update(raw===undefined?null:raw,started);render();},
     unavailable(){model.unavailable();render();},
     visibility(){render();reporter?.visibility();},
+    refit(){fitRing();},          // text scale changed
     view(){return last;},
     /* For the ACK reporter, at paint and every heartbeat: this exact ring is the current healthy alert, on glass and
      * not covered by anything (an open voice modal, for instance). */

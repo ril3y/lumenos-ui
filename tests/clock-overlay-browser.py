@@ -113,6 +113,24 @@ def held_timers(browser,port):
     assert k.page.locator('.clock-timer-time').all_inner_texts()==['waiting for the time','interrupted'],k.page.locator('.clock-timer-time').all_inner_texts()
     shot(k,'04-held-timers');assert not k.errors,k.errors
 
+def long_labels(browser,port):
+    """Any valid label (40 UTF-8 bytes, wide glyphs, groups) at every supported text scale stays inside the protected
+    alert area, help included (code-lulu REREVIEW-a33ce4e-026f986)."""
+    labels=['W'*40,'漢'*13,'😀'*10,'Wake up for the airport shuttle now ok']
+    for scale in (0.85,1,1.25,1.5):
+        k=M.Kiosk(browser,port,scale);k.acks=[]
+        k.page.route('**/api/display/clock-ack',lambda r:r.fulfill(json={'ok':True}))
+        for lab in labels+[None]:
+            occ=[{'kind':'alarm','id':A1,'label':lab}] if lab else [{'kind':'alarm','id':A1},{'kind':'timer','id':T1}]
+            ring={'ring_id':R1,'occurrences':occ,'started_boot_ms':99000,'stop_boot_ms':699000}
+            k.extra=Live(now=100000,ringing=ring,revision=7);k.run(1500) if k.elapsed else k.settle()
+            r=box(k,'.clock-ring')
+            for part in ('.clock-ring-kicker','.clock-ring-title','.clock-ring-help'):
+                b=box(k,part);assert b and b[1]>=r[1] and b[1]+b[3]<=r[1]+r[3] and b[0]>=0 and b[0]+b[2]<=1080,(scale,lab,part,b,r)
+            fs=k.page.evaluate("()=>parseFloat(getComputedStyle(document.querySelector('.clock-ring-title')).fontSize)")
+            assert fs>=28,(scale,lab,fs)
+        shot(k,f'05-long-label-{scale}');k.page.close()
+
 def old_control(browser,port):
     k=kiosk(browser,port);k.settle()
     assert k.page.locator('.clock-glyph').is_hidden() and k.page.locator('.clock-timers').is_hidden() and k.page.locator('.clock-ring').is_hidden()
@@ -122,7 +140,7 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True);server=M.serve();port=server.server_address[1]
     with sync_playwright() as p:
         b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-        for t in (timers_and_glyph,ringing,held_timers,old_control):
+        for t in (timers_and_glyph,ringing,held_timers,long_labels,old_control):
             print(t.__name__,flush=True);t(b,port)
         b.close()
     server.shutdown();print('PASS')

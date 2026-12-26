@@ -41,9 +41,10 @@
   -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 calc(10 * var(--vu)), #000 calc(100% - 10 * var(--vu)), transparent 100%);
           mask-image:linear-gradient(to bottom, transparent 0, #000 calc(10 * var(--vu)), #000 calc(100% - 10 * var(--vu)), transparent 100%);
 }
-.clock-ring-body { display:flex; flex-direction:column; align-items:center; text-align:center; gap:calc(36 * var(--vu)); padding:0 calc(60 * var(--vu)); }
+.clock-ring-body { box-sizing:border-box; max-height:100%; display:flex; flex-direction:column; align-items:center; text-align:center; gap:calc(36 * var(--vu)); padding:0 calc(60 * var(--vu)); }
 .clock-ring-kicker { color:var(--c-accent); font-size:calc(36 * var(--vu) * var(--vs)); font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
-.clock-ring-title { font-size:calc(120 * var(--vu) * var(--vs)); font-weight:600; line-height:1.05; letter-spacing:-.02em; overflow-wrap:anywhere; }
+/* --fit (0.25..1) is set by the overlay so any valid label at any text scale stays inside the protected area. */
+.clock-ring-title { font-size:calc(120 * var(--vu) * var(--vs) * var(--fit, 1)); font-weight:600; line-height:1.05; letter-spacing:-.02em; overflow-wrap:anywhere; }
 .clock-ring-help { color:var(--c-soft); font-size:calc(36 * var(--vu) * var(--vs)); line-height:1.35; max-width:calc(860 * var(--vu)); }
 .clock-ring[data-state="unavailable"] .clock-ring-kicker { color:var(--c-soft); }
 /* The alert breathes slowly so it reads as live without flashing (no strobing on a mirror at night). */
