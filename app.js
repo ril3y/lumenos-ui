@@ -56,7 +56,9 @@ document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 const VOICE_POLL={listening:200,thinking:500,armed:500};
 /* Clock (mirror-notes/contracts/clock-v1.md): next-alarm glyph, timers panel and the protected ringing alert. */
 const clockAck=createClockAck({send:(body)=>{postClockAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('clockLayer').isConnected&&displayAwake});
-const clock=createClockOverlay({host:byId('clockLayer'),reporter:clockAck,isVisible:()=>document.visibilityState!=='hidden'&&displayAwake});
+// "Hey Lumen" is offered as a way to stop only while the mic glyph says the wake word is actually listening.
+const clock=createClockOverlay({host:byId('clockLayer'),reporter:clockAck,isVisible:()=>document.visibilityState!=='hidden'&&displayAwake,
+  voiceReady:()=>!!document.querySelector('#voiceLayer .voice-glyph[data-kind="mic-listening"]:not([hidden])')});
 document.addEventListener('visibilitychange',()=>clock.visibility());
 const voicePoll=createIndicatorPoller({intervalFor:()=>VOICE_POLL[voice.activity()],onFeed:(feed)=>{voice.apply(feed);voicePoll.kick();}});
 let savedSettings=null;

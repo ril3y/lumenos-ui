@@ -48,7 +48,12 @@ export function createClockAck({send,isVisible=()=>true,frame=cb=>requestAnimati
     committed(ring){
       if(stopped)return;
       const id=++token;
-      if(!ring){pending=null;drawn=null;clearTimer(beat);beat=null;clearTimer(fallback);fallback=null;return;}
+      if(!ring){
+        // The ring ended or became invalid: one shown:false for the last exact tuple, then forget it.
+        const lastDrawn=drawn;pending=null;drawn=null;clearTimer(beat);beat=null;clearTimer(fallback);fallback=null;
+        if(lastDrawn)send({schema:1,boot_id:lastDrawn.boot_id,generation:lastDrawn.generation,ring_id:lastDrawn.ring_id,revision:lastDrawn.revision,shown:false});
+        return;
+      }
       pending={boot_id:ring.boot_id,generation:ring.generation,ring_id:ring.ring_id,revision:ring.revision,shown:ring.shown===true};
       clearTimer(fallback);fallback=setTimer(()=>land(id,false),FALLBACK_MS);
       frame(()=>frame(()=>land(id,true)));
@@ -67,7 +72,7 @@ const glyphText=v=>{
 };
 
 export function createClockOverlay({host,reporter=null,model=createClockModel(),now=()=>performance.now(),
-  setTimer=setTimeout,clearTimer=clearTimeout,isVisible=()=>document.visibilityState!=='hidden'}){
+  setTimer=setTimeout,clearTimer=clearTimeout,isVisible=()=>document.visibilityState!=='hidden',voiceReady=()=>false}){
   const glyph=el('div',{class:'clock-glyph',hidden:true,'aria-live':'polite'});
   const timers=el('div',{class:'clock-timers',hidden:true,'aria-label':'Timers'});
   const kicker=el('div',{class:'clock-ring-kicker'}),title=el('div',{class:'clock-ring-title'}),help=el('div',{class:'clock-ring-help'});
@@ -112,11 +117,11 @@ export function createClockOverlay({host,reporter=null,model=createClockModel(),
       ring.hidden=false;ring.dataset.state='ringing';
       kicker.textContent=v.ringing.occurrences.some(o=>o.kind==='alarm')?'Alarm':'Timer';
       title.textContent=ringingTitle(v.ringing);
-      help.textContent=ringingHelp(v.settings);
+      help.textContent=ringingHelp(v.settings,{voiceReady:voiceReady()===true});
       ack={...v.ringing,shown:isVisible()};
     }else if(v.health==='unavailable'&&(ring.dataset.state==='ringing'||ring.dataset.state==='unavailable')){
       // The alert was up and the clock stopped answering: say so, never confirm it as shown.
-      kicker.textContent='Alarm';title.textContent='Alarm service not responding';help.textContent='Press the button to stop.';
+      kicker.textContent='Alarm';title.textContent='Alarm service not responding';help.textContent='The sound stops by itself within a few seconds.';
       ring.dataset.state='unavailable';
     }else{
       ring.hidden=true;ring.dataset.state='';

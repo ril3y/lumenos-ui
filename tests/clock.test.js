@@ -6,12 +6,13 @@ import {createClockAck,ACTIVE_MS} from '../apps/clock-overlay.js';
 
 const BOOT='11111111-2222-4333-8444-555555555555',GEN='a'.repeat(32),T1='t_'+'1'.repeat(32),T2='t_'+'2'.repeat(32);
 const A1='a_'+'3'.repeat(32),R1='r_'+'4'.repeat(32);
-function feed({now=100000,fresh=true,timers=[],ringing=null,next=null,revision=1,generation=GEN,boot=BOOT,settings={}}={}){
-  return {schema:1,now_boot_ms:now,health:{fresh,age_ms:fresh?400:9000},
+let SEQ=0;
+function feed({now=100000,fresh=true,timers=[],ringing=null,next=null,revision=1,generation=GEN,boot=BOOT,settings={},age=null,seq=null,healthRevision=null}={}){
+  return {schema:1,now_boot_ms:now,health:{fresh,age_ms:age??(fresh?400:9000),seq:seq??++SEQ,state_revision:healthRevision??revision},
     state:{schema:1,boot_id:boot,generation,revision,observed_boot_ms:now-50,time:{state:'trusted',zone:'America/New_York',last_trusted_utc:'2026-12-26T21:00:00Z'},
-      settings:{wakeword_stops:true,tap:'snooze',hold:'stop',...settings},next_alarm:next,timers,ringing}};
+      settings:{wakeword_stops:true,button_tap:'snooze',button_hold:'stop',...settings},next_alarm:next,timers,ringing}};
 }
-const running=(deadline,{id=T1,revision=1,label='Pasta'}={})=>({id,label,duration_ms:600000,remaining_ms:600000,deadline_boot_ms:deadline,state:'running',audible:true,revision});
+const running=(deadline,{id=T1,revision=1,label='Pasta'}={})=>({id,label,duration_ms:600000,remaining_ms:600000,deadline_boot_ms:deadline,state:'running',audible:true,wake_screen:true,revision});
 
 test('parse accepts a full projection and refuses malformed ones', () => {
   assert.equal(parseClock(feed({timers:[running(700000)]})).ok,true);
@@ -86,7 +87,10 @@ test('text helpers', () => {
   assert.equal(ringingTitle({occurrences:[{kind:'alarm',label:''},{kind:'alarm',label:''}]}),'2 alarms');
   assert.equal(ringingTitle({occurrences:[{kind:'timer',label:''}]}),"Time's up");
   assert.equal(ringingHelp({tap:'snooze',hold:'stop',wakeword_stops:false}),'Press the button to snooze, hold it to stop.');
-  assert.equal(ringingHelp({tap:'none',hold:'none',wakeword_stops:true}),'Say “Hey Lumen” to stop.');
+  assert.equal(ringingHelp({tap:'none',hold:'none',wakeword_stops:true},{voiceReady:true}),'Say “Hey Lumen” to stop.');
+  // owner policy alone is not proof the microphone is listening
+  assert.match(ringingHelp({tap:'none',hold:'none',wakeword_stops:true}),/settings page/);
+  assert.equal(ringingHelp({tap:'snooze',hold:'stop',wakeword_stops:true},{voiceReady:false}),'Press the button to snooze, hold it to stop.');
   assert.match(ringingHelp({}),/settings page/);
 });
 
@@ -126,11 +130,72 @@ test('hidden document, unpainted fallback and stale alerts send shown:false', ()
   assert.equal(k.sent.at(-1).shown,false);
 });
 
-test('nothing ringing sends nothing and stops the heartbeat', () => {
+test('when the ring ends: one shown:false for the last exact tuple, then silence', () => {
   const h=harness();
   h.ack.committed({...REF,shown:true});h.flushFrames();
   const n=h.sent.length;
   h.ack.committed(null);
   assert.equal(h.timers.length,0);
-  assert.equal(h.sent.length,n);
+  assert.equal(h.sent.length,n+1);
+  assert.deepEqual(h.sent.at(-1),{schema:1,...REF,shown:false});
+  h.ack.committed(null);                                      // nothing known any more: nothing invented
+  assert.equal(h.sent.length,n+1);
+  const g=harness();g.ack.committed(null);assert.equal(g.sent.length,0);
+});
+
+// ---------------------------------------------------------------- code-lulu review of draft 9688b3d
+test('parse: health/timer fields of the pinned projection', () => {
+  const ok=feed({timers:[running(700000)]});
+  assert.equal(parseClock(ok).ok,true);
+  const nullHealth=feed({fresh:false});nullHealth.health={fresh:false,age_ms:null,seq:null,state_revision:null};
+  assert.equal(parseClock(nullHealth).ok,true);
+  for(const mutate of [f=>{delete f.state.timers[0].revision;},f=>{f.state.timers[0].wake_screen='y';},
+      f=>{f.health.seq=1.5;},f=>{f.health.state_revision=true;}]){
+    const f=feed({timers:[running(700000)]});mutate(f);assert.equal(parseClock(f).ok,false,String(mutate));
+  }
+  for(const state of ['waiting_for_time','interrupted']){
+    assert.equal(parseClock(feed({timers:[{...running(null),state,deadline_boot_ms:null}]})).ok,true,state);
+  }
+  const occ=Array.from({length:48},(_,i)=>({kind:'alarm',id:'a_'+String(i).padStart(32,'0')}));
+  assert.equal(parseClock(feed({ringing:{ring_id:R1,occurrences:occ,started_boot_ms:1,stop_boot_ms:2}})).ok,true);
+  assert.equal(parseClock(feed({ringing:{ring_id:R1,occurrences:[...occ,{kind:'alarm',id:A1}],started_boot_ms:1,stop_boot_ms:2}})).ok,false);
+  assert.deepEqual(parseClock(feed({settings:{button_tap:'stop',button_hold:'none'}})).clock.settings,{wakeword_stops:true,tap:'stop',hold:'none'});
+});
+
+test('a same-revision body change cannot renew a timer', () => {
+  const m=createClockModel();
+  m.update(feed({timers:[running(700000,{revision:4})]}),0);
+  m.update(feed({timers:[running(900000,{revision:4})]}),0);          // later deadline, same resource revision
+  assert.equal(m.view(0).timers[0].remainingMs,600000);
+});
+
+test('state never goes backwards: lower revision or a replaced generation is ignored', () => {
+  const m=createClockModel();
+  m.update(feed({revision:5,timers:[running(700000,{revision:2})]}),0);
+  m.update(feed({revision:4,timers:[]}),0);                            // older state arriving late
+  assert.equal(m.view(0).timers.length,1);
+  const B='b'.repeat(32);
+  m.update(feed({generation:B,revision:1,timers:[]}),0);               // daemon restarted
+  assert.equal(m.view(0).timers.length,0);
+  m.update(feed({generation:GEN,revision:9,timers:[running(700000)]}),0);   // the dead daemon's state, delayed
+  assert.equal(m.view(0).timers.length,0);
+  m.update(feed({boot:'99999999-2222-4333-8444-555555555555',generation:GEN,revision:1,timers:[running(700000)]}),0);  // new boot
+  assert.equal(m.view(0).timers.length,1);
+});
+
+test('health expires locally from the request start and a replayed heartbeat never refreshes it', () => {
+  const m=createClockModel();
+  m.update(feed({age:1000,seq:10}),2000);                              // local deadline 2000+4000
+  assert.equal(m.view(5999).health,'ok');
+  assert.equal(m.view(6000).health,'unavailable');
+  m.update(feed({age:1000,seq:10}),5000);                              // same heartbeat replayed later
+  assert.equal(m.view(6500).health,'unavailable');
+  m.update(feed({age:0,seq:9}),6000);                                  // an older heartbeat
+  assert.equal(m.view(6500).health,'unavailable');
+  m.update(feed({age:200,seq:11}),7000);                               // a genuinely new one
+  assert.equal(m.view(7000).health,'ok');
+  m.update(feed({age:200,seq:12,revision:3,healthRevision:2}),7500);   // heartbeat for another state revision
+  assert.equal(m.view(7500).health,'unavailable');
+  m.update(feed({age:7000,seq:13}),8000);                              // delayed past its deadline: stale on arrival
+  assert.equal(m.view(8000).health,'unavailable');
 });
