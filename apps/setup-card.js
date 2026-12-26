@@ -44,13 +44,17 @@ export function createSetupCard({host, blocked = () => false, monotonic = () => 
       el('section', {class: 'setup-card', 'aria-label': 'Set up this mirror'}, [
         el('div', {class: 'setup-copy'}, [
           el('h2', {class: 'setup-title'}, 'Set up this mirror'),
-          el('p', {class: 'setup-lead'}, 'On a phone or computer on this Wi‑Fi, open'),
+          el('p', {class: 'setup-lead'}, 'On any device on this Wi‑Fi, open'),
           el('p', {class: 'setup-url'}, view.origin),
-          el('p', {class: 'setup-meta'}, view.tail
-            ? `Your browser will say the connection isn’t verified. Continue if the certificate fingerprint ends in ${view.tail}.`
-            : 'Your browser will say the connection isn’t verified; that is expected for this mirror.'),
         ]),
-        qr,
+        // The QR sits beside the certificate note, not under everything: at the largest
+        // text size a stacked card ran past the middle field and clipped the code.
+        el('div', {class: 'setup-foot'}, [
+          qr,
+          el('p', {class: 'setup-meta'}, view.tail
+            ? `Your browser will warn that the connection isn’t private. Continue if the certificate ends in ${view.tail}.`
+            : 'Your browser will warn that the connection isn’t private. That is expected for this mirror.'),
+        ]),
       ]),
     ]));
     host.hidden = false;

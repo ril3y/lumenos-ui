@@ -52,6 +52,7 @@ class MainLoopTests(unittest.TestCase):
     def run_loop(self, weather_results, tide_results=None, wall=NOW, fetch_s=0.0, set_clock_during_first_fetch=None):
         """Run main() over fetch outcomes. Returns the sleeps, the records written and the fetch log."""
         sleeps, written, log = [], [], []
+        self.fetched_at, self.written_at = {}, []
         clock = Clock(wall)
         station = "8725520" if tide_results is not None else ""
         with tempfile.TemporaryDirectory() as d:
@@ -66,11 +67,13 @@ class MainLoopTests(unittest.TestCase):
                     clock.advance(fetch_s)
                     if not next(outcomes):
                         raise OSError(name + " not ready")
-                    return {"name": name}
+                    self.fetched_at[(name, log.count(name))] = clock.mono
+                    return {"name": name, "n": log.count(name)}
                 return fetch
 
             def sleep(s):
                 written.append(json.loads(pathlib.Path(out).read_text()))
+                self.written_at.append(clock.mono)
                 sleeps.append(s)
                 clock.advance(s)
                 if len(sleeps) == len(weather_results):
@@ -101,25 +104,66 @@ class MainLoopTests(unittest.TestCase):
     def test_missing_tide_retries_without_refetching_fresh_weather(self):
         # NOAA down for four tries: only the tide is retried; weather is fetched once and carried.
         sleeps, written, log = self.run_loop([True] * 6, [False, False, False, False, True, True])
-        self.assertEqual(sleeps, [15, 30, 60, 120, 600, 600])
+        # Tide lands at t=225; weather falls due at t=600 (its real fetch + period), and the
+        # 375 s-old tide is refreshed with it.
+        self.assertEqual(sleeps, [15, 30, 60, 120, 375, 600])
         self.assertEqual(log[:6], ["weather", "tide", "tide", "tide", "tide", "tide"])
-        self.assertTrue(all(w["weather"] == {"name": "weather"} for w in written))
+        self.assertTrue(all(w["weather"]["name"] == "weather" for w in written))
         self.assertNotIn("tide", written[0])
-        self.assertEqual(written[4]["tide"], {"name": "tide"})
+        self.assertEqual(written[4]["tide"]["name"], "tide")
 
     def test_after_a_late_tide_both_sources_refresh_together(self):
-        # Tide arrived on a retry 225 s after the weather: the next refresh fetches both, so neither is ever
-        # more than one period plus the retry window old.
+        # Tide arrived on a retry 105 s after the weather: the weather's own refresh at t=600
+        # fetches both, so neither is ever older than one period and they stay in step.
         sleeps, written, log = self.run_loop([True] * 6, [False, False, False, True, True, True])
-        self.assertEqual(sleeps, [15, 30, 60, 600, 600, 600])
+        self.assertEqual(sleeps, [15, 30, 60, 495, 600, 600])
         self.assertEqual(log[-4:], ["weather", "tide", "weather", "tide"])
 
     def test_stale_weather_is_refetched_while_tide_is_still_failing(self):
         # Tide never arrives: retries cap at 240 s, but weather is refreshed once it is a period old.
         sleeps, written, log = self.run_loop([True] * 8, [False] * 8)
-        self.assertEqual(sleeps, [15, 30, 60, 120, 240, 240, 240, 240])
-        self.assertEqual(log.count("weather"), 2)  # t=0 and the first loop at or after t=600
+        # t = 0, 15, 45, 105, 225, 465, 600 (the retry is cut short so weather is refreshed
+        # exactly at its period), 840, 1080
+        self.assertEqual(sleeps, [15, 30, 60, 120, 240, 135, 240, 240])
+        self.assertEqual(log.count("weather"), 2)  # t=0 and t=600; retries never refetch it
+        self.assertEqual(written[6]["weather"]["n"], 2)
 
+
+    def test_weather_that_stops_refreshing_is_not_republished_as_current(self):
+        # Codex P1 repro: weather [ok, fail, fail...] with no tide. The old value must not be
+        # stamped fresh at t=600 and t=1200; it disappears and is retried soon.
+        sleeps, written, log = self.run_loop([True, False, False, False, False])
+        self.assertTrue(written[0]["ok"])
+        self.assertEqual(written[0]["weather"]["n"], 1)
+        for w in written[1:]:
+            self.assertNotIn("weather", w)
+            self.assertFalse(w["ok"])
+        self.assertEqual(sleeps, [600, 15, 30, 60, 120])
+
+    def test_tide_that_stops_refreshing_is_not_republished_as_current(self):
+        sleeps, written, log = self.run_loop([True] * 5, [True, False, False, False, True])
+        self.assertEqual(written[0]["tide"]["n"], 1)
+        for w in written[1:4]:
+            self.assertNotIn("tide", w)
+            self.assertEqual(w["weather"]["name"], "weather")
+        self.assertEqual(written[4]["tide"]["n"], 5)
+        # weather keeps its own schedule: refreshed at t=600 only, not on the tide retries
+        self.assertEqual(log.count("weather"), 2)
+        self.assertEqual(sleeps, [600, 15, 30, 60, 495])
+
+    def test_published_values_are_always_younger_than_a_period(self):
+        # Mixed outcomes over a long run: every published value came from a fetch less than a
+        # period before the record was written (fake clock), whatever the retries do.
+        weather = [True, False, True, True, False, False, True, True, True, False, True, True]
+        tide = [False, True, True, False, True, False, False, True, True, True, False, True]
+        sleeps, written, log = self.run_loop(weather, tide, fetch_s=3.0)
+        checked = 0
+        for at, w in zip(self.written_at, written):
+            for key in ("weather", "tide"):
+                if key in w:
+                    self.assertLess(at - self.fetched_at[(key, w[key]["n"])], 600)
+                    checked += 1
+        self.assertGreater(checked, 10)
 
 if __name__ == "__main__":
     unittest.main()
