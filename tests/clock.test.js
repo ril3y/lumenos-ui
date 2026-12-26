@@ -264,3 +264,18 @@ test('canonical clock projection fixture: exact bytes, every valid accepted, eve
   for(const v of fx.valid)assert.equal(parseClock(v.feed).ok,true,v.id);
   for(const v of fx.invalid)assert.equal(parseClock(v.feed).ok,false,v.id);
 });
+
+test('a newer state with the same seq but fresh:false or an old health revision is unhealthy at once (code-lulu b70533f)', async () => {
+  const fs=await import('node:fs');const {createClockModel}=await import('../apps/clock-state.js');
+  const vectors=JSON.parse(fs.readFileSync(new URL('./fixtures/clock-projection.json',import.meta.url)));
+  for(const variant of ['unfresh','old-health-revision']){
+    const old=structuredClone(vectors.valid.find(v=>v.id==='idle').feed);
+    const next=structuredClone(vectors.valid.find(v=>v.id==='alarm-and-timer-ringing').feed);
+    next.now_boot_ms=old.now_boot_ms+100;next.state.revision=old.state.revision+1;next.state.observed_boot_ms=next.now_boot_ms;
+    next.state.ringing.started_boot_ms=next.now_boot_ms;next.state.ringing.stop_boot_ms=next.now_boot_ms+600000;
+    next.health={...old.health,age_ms:old.health.age_ms+100,...(variant==='unfresh'?{fresh:false}:{})};
+    const model=createClockModel();model.update(old,0);model.update(next,100);
+    const view=model.view(100);
+    assert.notEqual(view.health,'ok',variant);assert.equal(model.current(view.ringing,100),false,variant);
+  }
+});

@@ -115,8 +115,8 @@ export function createClockModel(){
         const local=requestStarted+Math.max(0,HEALTH_TTL_MS-c.age_ms);
         healthUntil=key===healthKey?Math.min(healthUntil,local):local;
         healthKey=key;maxSeq=c.seq;
-      }else if(key!==healthKey){
-        healthUntil=-Infinity;                                              // not live, or older than what we saw
+      }else{
+        healthUntil=-Infinity;   // fresh:false, revision mismatch, too old or an older seq: unhealthy now, unconditionally
       }
       // timers
       const live=new Set();
