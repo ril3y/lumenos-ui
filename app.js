@@ -188,10 +188,17 @@ async function pollState() {
   updateChip(st, q);
 }
 
+/* Conditions are re-read every minute once live. Until then (first boot, before Wi-Fi and the
+   clock are up) every 15 s, so the face picks the weather up as soon as it is written. */
+const CONDITIONS_LIVE_MS = 60_000, CONDITIONS_WAITING_MS = 15_000;
 async function pollConditions() {
-  const c = await getJSON("conditions.json");
-  apps.updateConditions(c);
-  refreshPages();
+  try {
+    const c = await getJSON("conditions.json");
+    apps.updateConditions(c);
+    refreshPages();
+  } finally {
+    setTimeout(pollConditions, apps.store.snapshot().conditionsStatus === "live" ? CONDITIONS_LIVE_MS : CONDITIONS_WAITING_MS);
+  }
 }
 
 function updateChip(st, q) {
@@ -285,7 +292,7 @@ function boot() {
   window.addEventListener("pagehide",()=>{displayBridge.stop();voicePoll.stop();voiceAck.stop();apps.dispose();},{once:true});
   displayBridge.start();
   pollState(); setInterval(pollState, 2000);
-  pollConditions(); setInterval(pollConditions, 60_000);
+  pollConditions();
   pollBrief(); setInterval(pollBrief, 60_000);
   pollCards(); setInterval(pollCards, 5000);
   setInterval(() => { if (Date.now() >= pageHeldUntil && apps.store.snapshot().awake) turnPage(1, false); }, PAGE_SECONDS * 1000);
