@@ -13,6 +13,9 @@ export function tideView(ctx) {
 export function tidePoint(phase) {
   return {x:8+184*phase,y:18+11*Math.cos(phase*Math.PI*2)};
 }
+export function tideDot(phase) {
+  const p=tidePoint(phase);return `M${p.x.toFixed(1)} ${p.y.toFixed(1)}h0.01`;
+}
 export function tideCurve(steps=48) {
   return Array.from({length:steps+1},(_,i)=>{const p=tidePoint(i/steps);return `${i?"L":"M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;}).join("");
 }
@@ -24,7 +27,11 @@ function create() {
       const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 200 36");svg.setAttribute("preserveAspectRatio","none");svg.setAttribute("aria-hidden","true");
       const path=document.createElementNS(svg.namespaceURI,"path");
       for(const[k,v]of Object.entries({d:tideCurve(),fill:"none","stroke-linecap":"round",stroke:"currentColor","stroke-width":"1.5"}))path.setAttribute(k,v);
-      dot=document.createElementNS(svg.namespaceURI,"circle");dot.setAttribute("r","3.5");dot.setAttribute("fill","currentColor");svg.append(path,dot);
+      // The SVG stretches to the widget (preserveAspectRatio none), which would squash a <circle> into an oval.
+      // The dot is a zero-length round-capped stroke with a non-scaling width, so it stays a true circle.
+      dot=document.createElementNS(svg.namespaceURI,"path");dot.setAttribute("class","tide-dot");
+      for(const[k,v]of Object.entries({fill:"none",stroke:"currentColor","stroke-linecap":"round","vector-effect":"non-scaling-stroke"}))dot.setAttribute(k,v);
+      svg.append(path,dot);
       if(ctx.surface==="home-glance"){
         open=()=>ctx.emit("app.open",{id:"tides",surface:"full"});keys=(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();open();}};
         host.setAttribute("role","button");host.setAttribute("tabindex","0");host.setAttribute("aria-label","Open Tides");
@@ -38,7 +45,7 @@ function create() {
       if(text.textContent!==view.text)text.textContent=view.text;
       if(location.textContent!==view.location)location.textContent=view.location;
       const attributes={visibility:view.phase===null?"hidden":"visible"};
-      if(view.phase!==null){const point=tidePoint(view.phase);attributes.cx=point.x.toFixed(1);attributes.cy=point.y.toFixed(1);}
+      if(view.phase!==null)attributes.d=tideDot(view.phase);
       for(const[name,value]of Object.entries(attributes))if(dot.getAttribute(name)!==value)dot.setAttribute(name,value);
     },
     unmount(){if(open){host.removeEventListener("click",open);host.removeEventListener("keydown",keys);host.removeAttribute("role");host.removeAttribute("tabindex");host.removeAttribute("aria-label");}},
