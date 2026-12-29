@@ -29,6 +29,13 @@ export function tableColumns(data,width,font,short=false){
   return pages.map(page=>{const total=page.reduce((sum,c)=>sum+c.want,0);
     return page.map(c=>({...c,share:Math.round(1000*c.want/total)/10}));});
 }
+// A title the notice text already opens with, as a whole phrase, is not repeated: "Tea is
+// ready" + "Tea is ready — remove the leaves" echoes; "Car" + "Carbon monoxide" does not.
+export function echoes(text,title){
+  if(!title)return true;
+  const t=text.toLowerCase(),head=title.toLowerCase();
+  return t===head||t.startsWith(head)&&!/[\p{L}\p{N}]/u.test(t.charAt(head.length));
+}
 const titleFor={text:'Message',list:'List',image:'Image',gallery:'Gallery',table:'Table',media:'Video',audio:'Sound',notify:'Notice'};
 export function createDisplayCard({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},bounds=null,onLayout=()=>{},remainingFor=null}) {
   const queue=createDisplayQueue({clock});
@@ -134,7 +141,7 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     // A notification has no heading of its own outside the Stage, so its title leads the
     // line and its source follows in quiet type; nothing the publisher sent is dropped.
     if(type==='notify'){const {source:from,placement}=entry.message,inline=placement!=='stage';
-      const title=value.toLowerCase().startsWith(entry.message.title.toLowerCase())?'':entry.message.title;   // no echo
+      const title=echoes(value,entry.message.title)?'':entry.message.title;
       return [el('p',{class:'display-notice level-'+content.level},el('span',{class:'display-notice-text'},[
         inline&&title?el('strong',{class:'display-notice-title'},title):null,inline&&title?' ':null,value,
         inline&&from?el('span',{class:'display-notice-source'},' · '+from):null]))];}

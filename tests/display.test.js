@@ -456,4 +456,18 @@ test('a notification in the toast lane keeps its title and source, without echoi
   display.show('sample-agent',message('notify',{text:'Tea is ready — remove the leaves',level:'info'},{id:'n2',title:'Tea is ready',placement:'toast'}));
   const texts=nodes(root).filter(n=>n.className==='display-notice-text').map(n=>n.textContent);
   assert.ok(texts.includes('Tea is ready — remove the leaves'));
+  display.show('sample-agent',message('notify',{text:'Carbon monoxide detected',level:'warning'},{id:'n3',title:'Car',placement:'toast'}));
+  assert.ok(nodes(root).filter(n=>n.className==='display-notice-text').map(n=>n.textContent).includes('Car Carbon monoxide detected'),
+    'a title that is only a word prefix is kept');
+});
+
+test('notice title echo needs a whole-phrase match',async()=>{
+  const {echoes}=await import('../apps/display-card.js');
+  assert.equal(echoes('Tea is ready — remove the leaves','Tea is ready'),true);
+  assert.equal(echoes('Tea is ready','tea is ready'),true);
+  assert.equal(echoes('Tea is ready: now','Tea is ready'),true);
+  assert.equal(echoes('Carbon monoxide detected','Car'),false);
+  assert.equal(echoes('Garage2 open','Garage'),false);
+  assert.equal(echoes('Ölstand niedrig','Öl'),false);
+  assert.equal(echoes('anything',''),true);
 });
