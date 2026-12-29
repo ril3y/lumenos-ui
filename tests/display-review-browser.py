@@ -38,6 +38,23 @@ try:
           window.fakeNow=60000;v.tick();const line=()=>Number(document.querySelector('.display-lifetime').style.getPropertyValue('--lifetime'));
           const before=line();v.setTextScale(1.25);const after=line();v.setTextScale(1);return {before,after,again:line()}}''')
         assert abs(result['before']-.5)<.01 and result['after']<=result['before']+1e-9 and result['again']<=result['before']+1e-9,result
+        # Multi-page content advances on its own (there is no touch): under a fake clock a
+        # 6x6 table card moves 1 -> 2 -> 3 -> 4 at 11 s steps, with new cells and the active dot moving.
+        page.goto(base+'?type=table&placement=card');ready(page)
+        page.evaluate('''async()=>{window.displayView.dispose();window.pageNow=0;const {createDisplaySurface}=await import('/apps/display.js');
+          const v=createDisplaySurface({host:document.querySelector('#display'),clock:()=>window.pageNow});window.pageView=v;
+          v.show('review',{schema:1,id:'paging',type:'table',title:'Measured table',ttl_s:120,placement:'card',
+            content:{columns:Array.from({length:6},(_,i)=>({label:'Column '+i,priority:i})),
+              rows:Array.from({length:6},(_,r)=>Array.from({length:6},(_,c)=>'R'+r+'C'+c+' '+'data '.repeat(10)))}})}''')
+        page.wait_for_timeout(400);frames=[]
+        for now in (0,11000,22000,33000):
+            page.evaluate('(now)=>{window.pageNow=now;window.pageView.tick()}',now);page.wait_for_timeout(100)
+            frames.append(page.evaluate('''()=>({counter:document.querySelector('.display-counter').textContent,
+              cells:[...document.querySelectorAll('.display-table td')].map(x=>x.textContent).join('|'),
+              dot:[...document.querySelectorAll('.display-dots i')].findIndex(x=>x.classList.contains('on'))})'''))
+        assert int(frames[0]['counter'].split('/')[1])>=4,frames
+        assert [f['counter'].split('/')[0].strip() for f in frames]==['1','2','3','4'],frames
+        assert len({f['cells'] for f in frames})==4 and len({f['dot'] for f in frames})==4,frames
         browser.close()
-    print('Keyboard Close on toast/notify, bounded page dots and non-refilling lifetime PASS')
+    print('Keyboard Close on toast/notify, bounded page dots, non-refilling lifetime and automatic paging PASS')
 finally:server.shutdown();server.server_close()

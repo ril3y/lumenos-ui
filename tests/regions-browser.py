@@ -41,7 +41,7 @@ try:
      assert result['footer']==('hidden'if placement=='stage'else 'visible'),result
      assert not result['overflow'],(scale,placement,type,result)
      assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>100&&r.left>=60&&r.right<=1021&&r.height>=24})'),(scale,placement,type,'toast text bounds')
-     assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const t=e.querySelector(".display-notice-text")?.firstChild;if(!t)return false;const range=document.createRange();range.setStart(t,0);range.setEnd(t,1);const r=range.getBoundingClientRect(),b=e.getBoundingClientRect();return r.top>=b.top-2&&r.bottom<=b.bottom+2&&r.left>=b.left&&r.right<=b.right})'),(scale,placement,type,'visible toast text')
+     assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const host=e.querySelector(".display-notice-text"),t=host&&document.createTreeWalker(host,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.textContent.trim()?1:3}).nextNode();if(!t)return false;const range=document.createRange();range.setStart(t,0);range.setEnd(t,1);const r=range.getBoundingClientRect(),b=e.getBoundingClientRect();return r.top>=b.top-2&&r.bottom<=b.bottom+2&&r.left>=b.left&&r.right<=b.right})'),(scale,placement,type,'visible toast text')
      assert page.locator('.display-notice').evaluate_all('(nodes)=>nodes.every(e=>{const p=e.getBoundingClientRect(),t=e.querySelector(".display-notice-text").getBoundingClientRect();return t.left-p.left<=32})'),(scale,placement,type,'adjacent accent')
      assert page.locator('#clock').is_visible() and page.locator('#weather').is_visible()
      out=ROOT/'evidence/regions-v2';out.mkdir(exist_ok=True,parents=True)

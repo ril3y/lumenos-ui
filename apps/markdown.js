@@ -16,7 +16,7 @@
 import {el} from "./components.js";
 
 // Calm, bounded display-API subset. Legacy pushed cards keep their existing
-// parser below. This path has no recursion, effects, colours or picture syntax.
+// parser below. This path has no recursion, nesting, effects, colours or picture syntax.
 export function renderDisplayMarkdown(source) {
   if(typeof source!=='string'||new TextEncoder().encode(source).length>8192)throw new TypeError('Display Markdown bounds');
   const inline=text=>{
@@ -31,12 +31,29 @@ export function renderDisplayMarkdown(source) {
     if(from<text.length)out.push(document.createTextNode(text.slice(from)));
     return out;
   };
-  const out=[];let list=null;
+  // One level of structure, no nesting: # / ## / ### headings, - or * bullets, 1. numbered
+  // lists (the first number is kept), > quotes (consecutive lines join), paragraphs.
+  const out=[];let list=null,kind='',quote=null;
   for(const line of source.split('\n').slice(0,128)){
-    if(!line.trim()){list=null;continue;}
-    const heading=/^(#{1,3})\s+(.*)$/.exec(line),item=/^[-*]\s+(.*)$/.exec(line);
-    if(item){if(!list){list=el('ul');out.push(list);}list.append(el('li',{},inline(item[1])));}
-    else{list=null;out.push(heading?el('h3',{},inline(heading[2])):el('p',{},inline(line)));}
+    if(!line.trim()){list=null;quote=null;continue;}
+    const heading=/^(#{1,3})\s+(.*)$/.exec(line),bullet=/^[-*]\s+(.*)$/.exec(line),
+      numbered=/^(\d{1,4})[.)]\s+(.*)$/.exec(line),quoted=/^>\s?(.*)$/.exec(line);
+    const item=bullet?bullet[1]:numbered?numbered[2]:null,want=bullet?'ul':numbered?'ol':'';
+    if(item!==null){
+      quote=null;
+      if(!list||kind!==want){
+        list=el(want,want==='ol'&&numbered[1]!=='1'?{start:String(Number(numbered[1]))}:{});kind=want;out.push(list);
+      }
+      list.append(el('li',{},inline(item)));continue;
+    }
+    list=null;
+    if(quoted){
+      if(quote){quote.append(document.createTextNode(' '),...inline(quoted[1]));}
+      else{quote=el('blockquote',{},inline(quoted[1]));out.push(quote);}
+      continue;
+    }
+    quote=null;
+    out.push(heading?el('h3',{class:'md-h'+heading[1].length},inline(heading[2])):el('p',{},inline(line)));
   }
   return out;
 }

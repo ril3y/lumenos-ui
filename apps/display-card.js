@@ -6,6 +6,36 @@ import {renderDisplayMarkdown} from './markdown.js';
 import {createDisplayQueue} from './display-state.js';
 
 const chunks=(values,n)=>{const out=[];for(let i=0;i<values.length;i+=n)out.push(values.slice(i,i+n));return out.length?out:[[]];};
+// Table columns by content, not equal shares: each column's width is estimated from its
+// longest cell (capped so one long cell wraps instead of starving the rest). Columns go in
+// priority order onto as few pages as fit; later pages repeat the first column so every
+// row keeps its label.
+const CELL_PAD=24,CHAR_EM=.56;
+export function tableColumns(data,width,font,short=false){
+  const columns=data.columns.map((column,index)=>{
+    const longest=Math.max(Array.from(column.label).length*.6,...data.rows.map(row=>Array.from(row[index]??'').length));
+    return {...column,index,want:Math.min(width*.6,Math.max(3,longest)*font*CHAR_EM+CELL_PAD)};
+  }).sort((a,b)=>a.priority-b.priority||a.index-b.index);
+  const key=columns[0],pages=[];let page=[],used=0;
+  for(const column of columns){
+    if(page.length&&(short||used+column.want>width)){
+      pages.push(page);
+      const repeat=!short&&key.want+column.want<=width;
+      page=repeat?[key]:[];used=repeat?key.want:0;
+    }
+    page.push(column);used+=column.want;
+  }
+  pages.push(page);
+  return pages.map(page=>{const total=page.reduce((sum,c)=>sum+c.want,0);
+    return page.map(c=>({...c,share:Math.round(1000*c.want/total)/10}));});
+}
+// A title the notice text already opens with, as a whole phrase, is not repeated: "Tea is
+// ready" + "Tea is ready — remove the leaves" echoes; "Car" + "Carbon monoxide" does not.
+export function echoes(text,title){
+  if(!title)return true;
+  const t=text.toLowerCase(),head=title.toLowerCase();
+  return t===head||t.startsWith(head)&&!/^[\p{L}\p{N}\p{M}]/u.test(t.slice(head.length));
+}
 const titleFor={text:'Message',list:'List',image:'Image',gallery:'Gallery',table:'Table',media:'Video',audio:'Sound',notify:'Notice'};
 export function createDisplayCard({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},bounds=null,onLayout=()=>{},remainingFor=null}) {
   const queue=createDisplayQueue({clock});
@@ -41,8 +71,8 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     if(message.type==='table'){
       const font=(message.size==='read'?36:48)*textScale,rowHeight=font*1.32+21,headerRow=28*textScale*1.4+21;
       const fit=Math.floor((height-200*textScale-headerRow)/rowHeight);
-      const rows=chunks(data.rows,Math.max(1,Math.min(message.size==='read'?20:12,fitCap,fit))),columns=chunks(data.columns.map((column,index)=>({...column,index})).sort((a,b)=>a.priority-b.priority||a.index-b.index),Math.max(1,Math.floor((short?1:3)/textScale)));
-      return rows.flatMap(rows=>columns.map(columns=>({rows,columns})));
+      const rows=chunks(data.rows,Math.max(1,Math.min(message.size==='read'?20:12,fitCap,fit)));
+      return rows.flatMap(rows=>tableColumns(data,width,font,short).map(columns=>({rows,columns})));
     }
     if(message.type==='gallery')return data.images;
     if(message.type==='notify')return [data.text];
@@ -104,10 +134,17 @@ export function createDisplayCard({host,clock=()=>performance.now(),capabilities
     if(type==='image')return [image(content,content.fit)];
     if(type==='gallery')return [image(value,content.fit,caps.galleryAssets)];
     if(type==='table')return [el('table',{class:'display-table'},[
+      el('colgroup',{},value.columns.map(c=>{const col=el('col');col.style.width=c.share+'%';return col;})),
       el('thead',{},el('tr',{},value.columns.map(c=>el('th',{scope:'col'},el('div',{class:'display-cell',title:c.label},c.label))))),
       el('tbody',{},value.rows.map(row=>el('tr',{},value.columns.map(c=>el('td',{},el('div',{class:'display-cell',title:row[c.index]},row[c.index])))))),
     ])];
-    if(type==='notify')return [el('p',{class:'display-notice level-'+content.level},el('span',{class:'display-notice-text'},value))];
+    // A notification has no heading of its own outside the Stage, so its title leads the
+    // line and its source follows in quiet type; nothing the publisher sent is dropped.
+    if(type==='notify'){const {source:from,placement}=entry.message,inline=placement!=='stage';
+      const title=echoes(value,entry.message.title)?'':entry.message.title;
+      return [el('p',{class:'display-notice level-'+content.level},el('span',{class:'display-notice-text'},[
+        inline&&title?el('strong',{class:'display-notice-title'},title):null,inline&&title?' ':null,value,
+        inline&&from?el('span',{class:'display-notice-source'},' · '+from):null]))];}
     return [native(entry,type)];
   }
   function render(){

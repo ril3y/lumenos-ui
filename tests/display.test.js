@@ -412,3 +412,64 @@ test('media-v1: image availability follows control live, galleries need both fla
   display.setCapabilities({imageAssets:true,galleryAssets:true});
   assert.equal(nodes(root).filter(n=>n.tag==='img').length,1);
 });
+
+test('display markdown keeps one level of structure: heading levels, numbered lists, quotes',async()=>{
+  globalThis.document=document;
+  const {renderDisplayMarkdown}=await import('../apps/markdown.js');
+  const out=renderDisplayMarkdown('# Big\n## Mid\n### Small\nPlain\n- a\n- b\n3. three\n4. four\n> one\n> two\n\n<b>x</b>');
+  assert.deepEqual(out.map(n=>n.tag),['h3','h3','h3','p','ul','ol','blockquote','p']);
+  assert.deepEqual(out.slice(0,3).map(n=>n.className),['md-h1','md-h2','md-h3']);
+  assert.equal(out[4].children.length,2);
+  assert.equal(out[5].attributes.start,'3','a list that starts at 3 keeps its number');
+  assert.equal(out[6].textContent,'one two','consecutive quote lines join');
+  assert.equal(out[7].textContent,'<b>x</b>','HTML stays literal text');
+  const nested=renderDisplayMarkdown('- a\n  - b\n> > c');
+  assert.ok(nested.every(n=>!n.children.some(c=>['ul','ol','blockquote'].includes(c.tag))),'no nesting');
+  const one=renderDisplayMarkdown('1. a\n- b');
+  assert.deepEqual(one.map(n=>n.tag),['ol','ul'],'switching marker starts a new list');
+  assert.equal(one[0].attributes.start,undefined);
+});
+
+test('table columns are sized by content, fit as many as the width allows, repeat the key column',async()=>{
+  const {tableColumns}=await import('../apps/display-card.js');
+  const data={columns:[{label:'Symbol',priority:0},{label:'Price',priority:0},{label:'Change',priority:0},{label:'Volume',priority:0}].map(c=>c),
+    rows:[['ACME','$182.40','▲ +1.8%','1.2M']]};
+  const wide=tableColumns(data,960,48);
+  assert.equal(wide.length,1,'four short columns share one page on the Mirror lane');
+  assert.ok(Math.abs(wide[0].reduce((s,c)=>s+c.share,0)-100)<0.5);
+  assert.ok(wide[0][1].share>wide[0][0].share,'a longer column gets more width');
+  const narrow=tableColumns(data,420,48);
+  assert.ok(narrow.length>1);
+  for(const page of narrow.slice(1))assert.equal(page[0].index,0,'later pages lead with the key column');
+  const ordered=tableColumns({columns:[{label:'Detail',priority:5},{label:'Name',priority:0}],rows:[['d','n']]},960,48);
+  assert.deepEqual(ordered[0].map(c=>c.index),[1,0],'priority order, original cell association kept');
+  assert.deepEqual(tableColumns(data,960,48,true).map(p=>p.length),[1,1,1,1],'short screens show one column a page');
+  const long={columns:[{label:'Note',priority:0},{label:'Who',priority:0}],rows:[['W'.repeat(256),'Al']]};
+  assert.ok(tableColumns(long,960,48)[0][0].want<=960*.6+0.01,'one long cell is capped and wraps');
+});
+
+test('a notification in the toast lane keeps its title and source, without echoing the title',()=>{
+  const {root,display}=surface();
+  display.show('sample-agent',message('notify',{text:'Door open for 20 minutes',level:'warning'},{id:'n1',title:'Garage',source:'Home sensors',placement:'toast'}));
+  const notice=nodes(root).find(n=>n.className==='display-notice-text');
+  assert.equal(notice.textContent,'Garage Door open for 20 minutes · Home sensors');
+  display.show('sample-agent',message('notify',{text:'Tea is ready — remove the leaves',level:'info'},{id:'n2',title:'Tea is ready',placement:'toast'}));
+  const texts=nodes(root).filter(n=>n.className==='display-notice-text').map(n=>n.textContent);
+  assert.ok(texts.includes('Tea is ready — remove the leaves'));
+  display.show('sample-agent',message('notify',{text:'Carbon monoxide detected',level:'warning'},{id:'n3',title:'Car',placement:'toast'}));
+  assert.ok(nodes(root).filter(n=>n.className==='display-notice-text').map(n=>n.textContent).includes('Car Carbon monoxide detected'),
+    'a title that is only a word prefix is kept');
+});
+
+test('notice title echo needs a whole-phrase match',async()=>{
+  const {echoes}=await import('../apps/display-card.js');
+  assert.equal(echoes('Tea is ready — remove the leaves','Tea is ready'),true);
+  assert.equal(echoes('Tea is ready','tea is ready'),true);
+  assert.equal(echoes('Tea is ready: now','Tea is ready'),true);
+  assert.equal(echoes('Carbon monoxide detected','Car'),false);
+  assert.equal(echoes('Garage2 open','Garage'),false);
+  assert.equal(echoes('Ölstand niedrig','Öl'),false);
+  assert.equal(echoes('Car\u{1D483}on monoxide','Car'),false,'astral letter after the prefix');
+  assert.equal(echoes('Cafe\u0301 open','Cafe'),false,'combining mark after the prefix');
+  assert.equal(echoes('anything',''),true);
+});
