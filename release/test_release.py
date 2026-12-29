@@ -102,12 +102,12 @@ class ReleaseTests(unittest.TestCase):
                            + (self.tmp / 'key.pub').read_text())
         ok = subprocess.run(['ssh-keygen', '-Y', 'verify', '-f', str(signers), '-I',
                              'lumenos-release', '-n', 'lumenos-update', '-s',
-                             str(target) + '.sig'], stdin=target.open('rb'), capture_output=True)
+                             str(target) + '.sig'], input=target.read_bytes(), capture_output=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         target.write_text(json.dumps({'x': 2}))
         bad = subprocess.run(['ssh-keygen', '-Y', 'verify', '-f', str(signers), '-I',
                               'lumenos-release', '-n', 'lumenos-update', '-s',
-                              str(target) + '.sig'], stdin=target.open('rb'), capture_output=True)
+                              str(target) + '.sig'], input=target.read_bytes(), capture_output=True)
         self.assertNotEqual(bad.returncode, 0)
 
 
@@ -128,12 +128,15 @@ class DevReleaseTests(unittest.TestCase):
         return self.tmp / f'lumenos-ui-{version}.manifest.json'
 
     def test_dev_versions_are_strict(self):
-        for ok in ('0.7.0-dev.20261228.1', '1.2.3-dev.20240229.42', '0.0.0-dev.20261231.9'):
+        for ok in ('0.7.0-dev.20261228.1', '1.2.3-dev.20240229.42', '0.0.0-dev.20261231.9',
+                   '2147483647.2147483647.2147483647-dev.20261228.9007199254740991'):
             self.assertEqual(channel.dev_version(ok), ok)
         for bad in ('0.7.0-dev.20261228.0', '0.7.0-dev.20261228.01', '0.7.0-dev.20261328.1',
                     '0.7.0-dev.20230229.1', '0.7.0-dev.2026122.1', '00.7.0-dev.20261228.1',
                     '0.7.0-dev.20261228', '0.7.0-dev', '0.7.0-DEV.20261228.1', '0.7.0-dev.20261228.1.2',
-                    '0.7.0-devel.1', 7, None):
+                    '0.7.0-devel.1', 7, None,
+                    # the Mirror's bounds: 64 characters, core < 2^31, sequence <= 2^53-1
+                    '2147483648.0.0-dev.20261228.1', '0.7.0-dev.20261228.9007199254740992'):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 channel.dev_version(bad)
         for bad in ('0.7.0-dev.20261328.1', '0.7.0-devel.1', '0.7.0-rc.1.dev'):
@@ -156,6 +159,11 @@ class DevReleaseTests(unittest.TestCase):
         self.assertEqual(set(value), {'schema', 'channel', 'component', 'version', 'platform_api',
                                       'manifest', 'archive', 'min_interval_hours', 'development', 'notes'})
 
+    def test_dev_base_url_accepts_canonical_mirror_urls(self):
+        for ok in ('https://build.local/ui/', 'https://192.168.1.50:8443/ui/builds/0.7.0-dev.20261228.1/',
+                   'https://[::1]:8443/ui/', 'https://a-b.c0.lan/x_y~z.1/'):
+            self.assertEqual(channel.dev_base_url(ok), ok)
+
     def test_dev_channel_refuses_bad_revision_and_base(self):
         path = self.manifest()
         for bad in (0, -1, True, 1.0, '1', 9007199254740992, None):
@@ -163,7 +171,13 @@ class DevReleaseTests(unittest.TestCase):
                 channel.dev_channel(path, self.BASE, bad)
         for bad in ('http://build.local/ui/', 'https://build.local/ui', 'https://u@build.local/ui/',
                     'https://build.local/ui/?x=1', 'https://build.local/ui/#f', 'https://build.local/%2e%2e/',
-                    'https://build.local/ui/../x/', 'https://build.local/a b/', 'https:///ui/', 'ftp://x/'):
+                    'https://build.local/ui/../x/', 'https://build.local/a b/', 'https:///ui/', 'ftp://x/',
+                    # vectors from the Mirror's developer_policy.https_url
+                    'https://Build.local/ui/', 'https://build.local:0/ui/', 'https://build.local:65536/ui/',
+                    'https://build.local:443/ui/', 'https://build.local:08443/ui/', 'https://build.local:/ui/',
+                    'https://-build.local/ui/', 'https://build_local/ui/', 'https://[::1/ui/',
+                    'https://[0:0::1]/ui/', 'https://build.local/u\x01i/', 'https://build.local/ui\x7f/',
+                    'https://build.local/' + 'a' * 1020 + '/', 'https://build.local//ui/'):
             with self.assertRaises(ValueError, msg=bad):
                 channel.dev_channel(path, bad, 1)
 

@@ -15,6 +15,7 @@ key. Stable and beta channels refuse developer versions and markers.
 import argparse
 import datetime
 import hashlib
+import ipaddress
 import json
 import re
 import sys
@@ -46,8 +47,9 @@ def dev_version(value):
         datetime.date(int(date[:4]), int(date[4:6]), int(date[6:]))
     except ValueError:
         raise ValueError('developer version date is not a real date: ' + date) from None
-    if any(int(n) > (1 << 31) - 1 for n in m.group(1, 2, 3)):
-        raise ValueError('developer version core is too large')
+    # The Mirror's own bounds (developer_policy.version): 64 characters, core < 2^31, sequence <= 2^53-1.
+    if len(value) > 64 or any(int(n) > (1 << 31) - 1 for n in m.group(1, 2, 3)) or int(m.group(5)) > MAX_REVISION:
+        raise ValueError('developer version exceeds the Mirror bounds (64 characters, core < 2^31, sequence <= 2^53-1)')
     return value
 
 
@@ -61,15 +63,35 @@ def dev_revision(value):
     return value
 
 
+HOST_RE = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*')
+
+
 def dev_base_url(value):
-    """A plain https:// directory URL ending in '/', with no user, query or fragment."""
-    if not isinstance(value, str) or not value.isascii() or any(c.isspace() or c in '%\\' for c in value):
-        raise ValueError('base URL must be plain ASCII https:// text')
-    parts = urlsplit(value)
-    if (parts.scheme != 'https' or not value.startswith('https://') or not parts.hostname
-            or parts.username or parts.password or parts.query or parts.fragment
-            or '?' in value or '#' in value or not parts.path.endswith('/')):
-        raise ValueError('base URL must be https://host[:port]/path/ ending in /')
+    """A canonical https:// directory URL ending in '/', by the Mirror's developer URL rules
+    (developer_policy.https_url): lower-case host or normalized IP, port 1-65535 (443 omitted),
+    no userinfo, %, controls, query or fragment, plain path segments, at most 1024 characters."""
+    bad = ValueError('base URL must be canonical https://host[:port]/path/ ending in /')
+    if (not isinstance(value, str) or not 0 < len(value) <= 1024 or not value.isascii()
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '%\\?#@' for c in value)):
+        raise bad
+    try:
+        parts = urlsplit(value)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        raise bad from None
+    if not value.startswith('https://') or parts.scheme != 'https' or not host or not parts.path.endswith('/'):
+        raise bad
+    try:
+        address = ipaddress.ip_address(host)
+        normal = '[%s]' % address.compressed if address.version == 6 else str(address)
+    except ValueError:
+        if len(host) > 253 or not HOST_RE.fullmatch(host):
+            raise bad from None
+        normal = host
+    if port is not None and (not 1 <= port <= 65535 or port == 443):
+        raise bad
+    if parts.netloc != normal + ('' if port is None else ':%d' % port):
+        raise bad
     pieces = parts.path.split('/')[1:-1]
     if any(p in ('.', '..') or not BASE_PIECE_RE.fullmatch(p) for p in pieces):
         raise ValueError('base URL path must use plain segments')
