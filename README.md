@@ -38,6 +38,23 @@ without an image update or reboot.
 * Bump `PLATFORM_API` in `release/build.py` when the UI starts depending on
   something new in the image; older images will then refuse the update.
 
+### Developer builds
+
+To try a build on your own Mirror without publishing it, use the developer channel. The
+one-command loop lives in the LumenOS repo (`scripts/dev/dev-release.py`); it calls these:
+
+* `release/build.py --version 0.7.0-dev.20261228.1 --out DIR`: developer versions are
+  exactly `X.Y.Z-dev.YYYYMMDD.N` (real date, N from 1).
+* `release/channel.py --channel dev --base-url https://HOST:PORT/ui/builds/VERSION/
+  --dev-revision N --manifest … --out channel.json`: payload URLs point at your build
+  server and the signed `development` marker carries revision `N`. Each publish needs a
+  higher revision.
+* `release/sign.sh --dev DEV_KEY channel.json`: namespace `lumenos-update-dev`. Use a
+  developer key of your own, never the release key.
+
+The stable and beta paths refuse developer versions, so a dev build can't be published as
+an official release.
+
 ## Pieces
 
 | File | Role |
