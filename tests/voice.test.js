@@ -230,3 +230,65 @@ test('overlay ACK: a malformed indicator keeps the glyph drawn but is never conf
   assert.deepEqual([sent.at(-1).indicator_seq,sent.at(-1).indicator],[6,'hidden']);assert.equal(o.surfaces().indicator,'hidden');
   assert.equal(o.activity(),'armed','the glyph itself stays on glass');
 });
+
+// ── card receipts (installed apps may play sound only while their card is on glass) ─────────────────────────
+const CARD={publisher:'app_boo',id:'playing',revision:3,generation:'0123456789abcdef0123456789abcdef'};
+test('card ACK: carried only after the commit that placed it was painted and visible',()=>{
+  const c=clock(),sent=[];let shown=true;const r=createAckReporter({cardAccepted:()=>true,send:b=>sent.push(b),isVisible:()=>shown,...c});
+  r.card(CARD);assert.equal(sent.length,0,'no voice state yet: no seqs to send, nothing goes out');
+  r.committed({indicator_seq:1,voice_seq:0,indicator:'cleared',voice:'cleared'});
+  c.paint();assert.equal(sent.length,0);c.paint();
+  assert.deepEqual(sent.at(-1).card,{...CARD,state:'shown'});
+  shown=false;r.visibility();c.advance(FALLBACK_MS);
+  assert.equal('card' in sent.at(-1),false,'a hidden page never confirms a card');
+});
+test('card ACK: a new revision waits for its paint; taking the card away is reported at once',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({cardAccepted:()=>true,send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();
+  assert.equal(sent.at(-1).card.revision,3);
+  const n=sent.length;r.card({...CARD,revision:4});
+  assert.equal(sent.length,n+1,'the old revision is withdrawn immediately');assert.equal('card' in sent.at(-1),false);
+  c.paint();c.paint();assert.equal(sent.at(-1).card.revision,4);
+  r.card(null);assert.equal('card' in sent.at(-1),false,'removal never waits for a paint');
+  c.paint();c.paint();assert.equal('card' in sent.at(-1),false);
+});
+test('card ACK: malformed cards are never sent',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({cardAccepted:()=>true,send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});
+  for(const bad of [{...CARD,generation:'x'},{...CARD,revision:0},{...CARD,publisher:'a/b'},{...CARD,id:''},{publisher:'app_boo'}]){
+    r.card(bad);c.paint();c.paint();assert.equal('card' in sent.at(-1),false,JSON.stringify(bad));
+  }
+});
+test('card ACK: voice commits keep the current card',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({cardAccepted:()=>true,send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();
+  r.committed({indicator_seq:2,voice_seq:0,indicator:'shown'});c.paint();c.paint();
+  assert.deepEqual(sent.at(-1),{indicator_seq:2,voice_seq:0,indicator:'shown',voice:'hidden',card:{...CARD,state:'shown'}});
+});
+test('card ACK: a live card keeps the 1 s heartbeat even with voice idle (control trusts a receipt for 2 s)',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({cardAccepted:()=>true,send:b=>sent.push({...b,at:c.now()}),...c});
+  r.committed({indicator_seq:1,voice_seq:0,active:false});r.card(CARD);c.paint();c.paint();
+  const from=sent.length;c.advance(6000);
+  const beats=sent.slice(from-1).filter(s=>s.card);
+  for(let i=1;i<beats.length;i++)assert.ok(beats[i].at-beats[i-1].at<=ACTIVE_MS,JSON.stringify(beats.map(b=>b.at)));
+  assert.ok(beats.length>=6);
+  r.card(null);c.paint();c.paint();const n=sent.length;c.advance(4999);assert.equal(sent.length,n,'no card: back to the 5 s idle cadence');
+});
+test('card ACK: cardVisible() false at send time leaves the card out; voice surfaces unchanged',()=>{
+  const c=clock(),sent=[];let clear=true;const r=createAckReporter({cardAccepted:()=>true,send:b=>sent.push(b),cardVisible:()=>clear,...c});
+  r.committed({indicator_seq:1,voice_seq:0,indicator:'shown'});r.card(CARD);c.paint();c.paint();
+  assert.ok(sent.at(-1).card);clear=false;c.advance(ACTIVE_MS);
+  assert.deepEqual(sent.at(-1),{indicator_seq:1,voice_seq:0,indicator:'shown',voice:'hidden'});
+});
+test('card ACK: legacy shape unless control advertised the receipt',()=>{
+  const c=clock(),sent=[];let ok=false;const r=createAckReporter({send:b=>sent.push(b),cardAccepted:()=>ok,...c});
+  r.committed({indicator_seq:1,voice_seq:0,indicator:'shown'});r.card(CARD);c.paint();c.paint();
+  assert.deepEqual(Object.keys(sent.at(-1)).sort(),['indicator','indicator_seq','voice','voice_seq']);
+  ok=true;c.advance(ACTIVE_MS);assert.ok(sent.at(-1).card,'advertised: the drawn card is confirmed');
+  ok=false;c.advance(ACTIVE_MS);assert.equal('card' in sent.at(-1),false,'withdrawn advertisement: legacy again');
+});
+test('card ACK: the default reporter never sends a card',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();c.advance(3000);
+  assert.ok(sent.length&&sent.every(b=>!('card' in b)));
+});

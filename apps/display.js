@@ -8,9 +8,17 @@ const STAGE={x:60,y:200,w:960,h:1660}; // Stage lane, canvas px: not owner-movab
 // footer) per text scale, measured with maximum admitted titles in tests/face-slots-browser.py (292/327/386/446
 // at 0.85/1/1.25/1.5), rounded up. All sit under the 480 agent-main catalog minimum, which therefore governs.
 export const CARD_MIN={0.85:300,1:340,1.25:400,1.5:460};
-export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},lanes=null,onGeometry=()=>{}}){
+export function createDisplaySurface({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},lanes=null,onGeometry=()=>{},onCard=()=>{}}){
   const queue=createDisplayQueue({clock}),windows=new Map(),lane=el('div',{class:'display-placement-lane'}),toasts=el('div',{class:'display-toast-lane'});
-  let scale=1,allowed=true,disposed=false,selected=null,context={};
+  let scale=1,allowed=true,disposed=false,selected=null,context={},reported='null';
+  // The foreground card this render actually placed, from the control feed (it has a revision and the
+  // frame generation), or null. Reported only on change; the ACK reporter confirms it is painted
+  // before control hears it (an app may play sound only while its card is on glass).
+  function report(row){
+    const generation=queue.generation();
+    const card=row&&row.revision>=1&&generation?{publisher:row.publisher,id:row.message.id,revision:row.revision,generation:String(generation)}:null;
+    const key=JSON.stringify(card);if(key===reported)return;reported=key;onCard(card);
+  }
   const capsKey=()=>['imageAssets','galleryAssets','localVideo','localAudio'].map(k=>capabilities[k]===true?1:0).join('');
   // Toast keys already laid out once. Only arrivals may retire toasts for lane capacity: when the lane shrinks
   // under existing toasts (a face page change, a text-scale step) the overflow is hidden, still queued with its TTL
@@ -70,7 +78,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&rows.length?mode:'ambient');
     host.ownerDocument?.documentElement?.setAttribute('data-display-foreground',String(allowed&&!!foreground));
     if(!rows.length||!allowed){
-      host.hidden=true;onGeometry({mode:'ambient',foreground:false,toasts:0,main:null});
+      host.hidden=true;onGeometry({mode:'ambient',foreground:false,toasts:0,main:null});report(null);
       if(!rows.length){for(const v of windows.values())v.view.dispose();windows.clear();lane.replaceChildren();toasts.replaceChildren();}
       return;
     }
@@ -128,6 +136,8 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     const old=Array.from(toasts.children);if(old.length!==toastNodes.length||old.some((x,i)=>x!==toastNodes[i]))toasts.replaceChildren(...toastNodes);
     selected=windows.has(selected)?selected:foreground?.key||notices.at(-1)?.key;
     host.setAttribute('data-size',foreground?.message.size||'read');host.hidden=false;
+    const placed=foreground&&windows.get(foreground.key)?.node;
+    report(placed&&foregroundNodes.includes(placed)?foreground:null);
   }
   return {
     queue,
@@ -148,6 +158,6 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     },
     clear(publisher,id){queue.clear(publisher,id);render();},
     close(){for(const row of queue.snapshot())drop(row);render();},
-    dispose(){host.ownerDocument?.documentElement?.setAttribute('data-display-mode','ambient');host.ownerDocument?.documentElement?.setAttribute('data-display-foreground','false');disposed=true;for(const v of windows.values())v.view.dispose();windows.clear();queue.clearAll();host.replaceChildren();host.hidden=true;},
+    dispose(){report(null);host.ownerDocument?.documentElement?.setAttribute('data-display-mode','ambient');host.ownerDocument?.documentElement?.setAttribute('data-display-foreground','false');disposed=true;for(const v of windows.values())v.view.dispose();windows.clear();queue.clearAll();host.replaceChildren();host.hidden=true;},
   };
 }

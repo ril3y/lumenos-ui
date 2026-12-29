@@ -473,3 +473,16 @@ test('notice title echo needs a whole-phrase match',async()=>{
   assert.equal(echoes('Cafe\u0301 open','Cafe'),false,'combining mark after the prefix');
   assert.equal(echoes('anything',''),true);
 });
+
+test('the surface reports the foreground card it placed, with revision and frame generation',()=>{
+  globalThis.document=document;const host=document.createElement('main'),cards=[];
+  const surface=createDisplaySurface({host,onCard:c=>cards.push(c)});
+  const gen='0123456789abcdef0123456789abcdef',card=message('text',{body:'Creak',format:'plain'},{id:'playing'});
+  surface.apply({schema:1,generation:gen,seq:1,entries:[{publisher:'app_boo',revision:2,remaining_ms:5000,message:card}]});
+  assert.deepEqual(cards.at(-1),{publisher:'app_boo',id:'playing',revision:2,generation:gen});
+  surface.setVisible(false);assert.equal(cards.at(-1),null,'asleep or quiet: nothing is on glass');
+  surface.setVisible(true);assert.equal(cards.at(-1).revision,2);
+  const n=cards.length;surface.tick();assert.equal(cards.length,n,'reported only on change');
+  surface.apply({schema:1,generation:gen,seq:2,entries:[]});assert.equal(cards.at(-1),null);
+  surface.show('local',message());assert.equal(cards.at(-1),null,'a local card has no control revision to confirm');
+});

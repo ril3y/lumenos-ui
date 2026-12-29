@@ -11,18 +11,28 @@
  *        after that paint was produced. Only then is the state "drawn" and the ACK sent (immediately).
  *     -> a hidden document never runs rAF: after FALLBACK_MS the ACK goes out anyway with both surfaces 'hidden',
  *        so control learns the truth instead of timing out.
- *   heartbeat: the last drawn state is re-sent every ACTIVE_MS (1 s) while a glyph or modal is live, every IDLE_MS
+ *   heartbeat: the last drawn state is re-sent every ACTIVE_MS (1 s) while a glyph, modal or card is live, every IDLE_MS
  *     (5 s) otherwise. A commit that is still waiting for its paint never leaks into a heartbeat.
  *   visibility(): re-send now (a hidden->visible flip, the display falling asleep, or the reverse).
  *
- * Body: {indicator_seq, voice_seq, indicator, voice}. Unpainted, or isVisible()!==true at the moment of sending
+ * card(value): the foreground card the display just placed ({publisher, id, revision, generation}) or null.
+ *   It rides the same paint discipline: the ACK carries card {..., state:'shown'} only once the commit that
+ *   placed it was painted and the page is visible; taking a card off glass is confirmed at once (no wait).
+ *   Control lets an installed app play sound only while a fresh ACK shows its exact card revision and
+ *   generation, so a card that is not provably on glass is simply left out of the body.
+ *
+ * Body: {indicator_seq, voice_seq, indicator, voice, card?}; card only while cardAccepted() is true. Unpainted, or isVisible()!==true at the moment of sending
  * (document hidden, layer gone, renderer knows the display is asleep): both surfaces go out as 'hidden'. Clock,
  * timers and frames are injected for tests (fake clock). send(body) is fire-and-forget. */
 export const ACTIVE_MS=1000,IDLE_MS=5000,FALLBACK_MS=300;
 export const SURFACE=Object.freeze(['shown','cleared','hidden']);
 const surface=v=>SURFACE.includes(v)?v:'hidden';
-export function createAckReporter({send,isVisible=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
-  let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false;
+const ID=/^[A-Za-z0-9_-]{1,64}$/,GENERATION=/^[0-9a-f]{32}$/;
+const cardOf=v=>v&&ID.test(v.publisher)&&ID.test(v.id)&&Number.isSafeInteger(v.revision)&&v.revision>=1&&GENERATION.test(v.generation)
+  ?{publisher:v.publisher,id:v.id,revision:v.revision,generation:v.generation}:null;
+const sameCard=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,cardAccepted=()=>false,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
+  let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false,card=null;
   function emit(){
     if(stopped||!drawn)return;
     clearTimer(beat);
@@ -33,9 +43,16 @@ export function createAckReporter({send,isVisible=()=>true,frame=cb=>requestAnim
       // for a paint to stop being confirmed (the error hold and the stale timer hide the modal in that commit).
       const same=pending&&pending.indicator_seq===drawn.indicator_seq&&pending.voice_seq===drawn.voice_seq;
       const cap=k=>!seen?'hidden':same&&drawn[k]==='shown'&&pending[k]!=='shown'?'hidden':drawn[k];
-      send({indicator_seq:drawn.indicator_seq,voice_seq:drawn.voice_seq,indicator:cap('indicator'),voice:cap('voice')});
+      const body={indicator_seq:drawn.indicator_seq,voice_seq:drawn.voice_seq,indicator:cap('indicator'),voice:cap('voice')};
+      // The card only when its own commit was painted and visible, and no newer commit is taking it away.
+      // cardVisible() is the send-time check that nothing protected covers it (apps/card-gate.js).
+      // cardAccepted(): control advertised the receipt (feed ack.card). An older control takes exactly the four
+      // legacy keys and refuses anything else, so without it the body keeps the legacy shape.
+      if(seen&&drawn.card&&cardAccepted()===true&&cardVisible()===true&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
+      send(body);
     }
-    beat=setTimer(emit,drawn.active?ACTIVE_MS:IDLE_MS);
+    // A live card keeps the 1 s cadence: control trusts a card receipt for at most 2 s.
+    beat=setTimer(emit,drawn.active||drawn.card?ACTIVE_MS:IDLE_MS);
   }
   // The fallback lands painted=false; the double-rAF (even if it is late) upgrades to painted=true.
   function land(id,painted){
@@ -46,14 +63,18 @@ export function createAckReporter({send,isVisible=()=>true,frame=cb=>requestAnim
   function commit(state){
     if(stopped)return;
     const id=++token;
-    pending={indicator_seq:state.indicator_seq??null,voice_seq:state.voice_seq??null,indicator:surface(state.indicator),voice:surface(state.voice),active:state.active===true};
+    pending={indicator_seq:state.indicator_seq??null,voice_seq:state.voice_seq??null,indicator:surface(state.indicator),voice:surface(state.voice),active:state.active===true,card};
     clearTimer(fallback);fallback=setTimer(()=>land(id,false),FALLBACK_MS);
     frame(()=>frame(()=>land(id,true)));
-    if(drawn&&drawn.indicator_seq===pending.indicator_seq&&drawn.voice_seq===pending.voice_seq&&
-       ['indicator','voice'].some(k=>drawn[k]==='shown'&&pending[k]!=='shown'))emit();
+    if(drawn&&(drawn.indicator_seq===pending.indicator_seq&&drawn.voice_seq===pending.voice_seq&&
+       ['indicator','voice'].some(k=>drawn[k]==='shown'&&pending[k]!=='shown')||drawn.card&&!sameCard(drawn.card,card)))emit();
   }
   return {
     committed:commit,
+    card(value){
+      const next=cardOf(value);if(sameCard(next,card))return;card=next;
+      const base=pending||drawn;if(base)commit(base);  // before any voice state there are no seqs to send
+    },
     // Visibility flipped: re-confirm the paint (a hidden document drew nothing; a shown one must prove it again).
     visibility(){const s=pending||drawn;if(s)commit(s);},
     // What the last ACK said (tests and the debug overlay).

@@ -23,7 +23,7 @@
  * (ok:false, so the face drops a shown address instead of keeping a stale one). */
 export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
-export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},onCapabilities=()=>{},interval=1000,
+export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},onCapabilities=()=>{},onAck=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
   let stopped=false,timer=null,busy=false,frame=null,controller=null,faceBusy=false,faceFailed=null,faceController=null;
   // shown: key of what onFace last applied (undefined before the first frame, null for DEFAULT-by-no-tag).
@@ -78,6 +78,8 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       if(!response.ok)throw Error('Display bridge unavailable');
       const raw=await response.text();if(raw.length>1048576)throw Error('Display feed too large');
       const value=JSON.parse(raw);if(stopped)return;
+      // What /ack accepts beyond the four legacy keys: only a control that advertises ack.card takes the card receipt.
+      try{onAck({card:value.ack?.card===true});}catch{}
       // Voice (contract section 3): indicator/voice ride the same feed. Delivered before the cards so a bad card
       // frame can never hold back the mic glyph. Top level, or inside display for a control that nests them.
       const nest=value.display&&typeof value.display==='object'?value.display:{};
@@ -93,7 +95,7 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       onSettings(value.settings,value.revision);onStatus('connected');
       try{onSetup({ok:true,setup:value.setup});}catch{}
       onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
-    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}}}
+    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}try{onAck({card:false});}catch{}}}
     finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,typeof interval==='function'?interval():interval);}}
   }
   return {
