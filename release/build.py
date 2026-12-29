@@ -40,7 +40,18 @@ LIB_FILES = ('lumenos-ui-state.py', 'lumenos-conditions.py', 'lumenos-brief.py',
              'lumenos-push.py', 'lumenos-sources.py')
 LIB_DIRS = {'sources': ('.py',)}
 VERSION_RE = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$')
+# A developer build is exactly X.Y.Z-dev.YYYYMMDD.N (channel.dev_version checks the date).
+DEV_LIKE_RE = re.compile(r'-[^+]*\bdev', re.IGNORECASE)
 MAX_FILE = 16 * 1024 * 1024
+
+
+def _channel_module():
+    """release/channel.py by path, so `python3 -I release/build.py` works too."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('lumenos_ui_release_channel', Path(__file__).with_name('channel.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def collect(repo=REPO):
@@ -73,6 +84,8 @@ def collect(repo=REPO):
 def build(version, out_dir, repo=REPO, source_commit=None):
     if not VERSION_RE.match(version):
         raise ValueError('version must be semver like 1.2.3 or 1.2.3-beta.1')
+    if DEV_LIKE_RE.search(version):
+        _channel_module().dev_version(version)       # one shared developer version rule
     if source_commit is None:
         try:source_commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True,timeout=5).strip()
         except (OSError,subprocess.SubprocessError):raise ValueError('source_commit is required outside a Git checkout')from None
