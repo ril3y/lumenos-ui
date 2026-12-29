@@ -52,8 +52,9 @@ face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 // (state.json awake:false from pollState). Control is the authority on awake (contract 7.2); this only never claims more.
 let displayAwake=true;
 const protectedOpen=()=>!!document.querySelector(PROTECTED_SELECTOR);
+let ackCard=false;   // feed ack.card: this control accepts the card receipt (displayBridge onAck)
 const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected&&displayAwake,
-  cardVisible:()=>!protectedOpen()});
+  cardVisible:()=>!protectedOpen(),cardAccepted:()=>ackCard});
 const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
 // The ringing clock alert and the voice modal cover the card: no card receipt while either is open.
 const cardGate=createCardGate({reporter:voiceAck,isProtected:protectedOpen,observe:(sync)=>{
@@ -85,7 +86,7 @@ function applyCapabilities(feed){
   agentDisplay.setCapabilities({imageAssets:assets.images,galleryAssets:assets.galleries});
   if(feed.ok)capabilityReporter.observe({challenge:feed.challenge,controlGeneration:feed.generation});
 }
-displayBridge=createDisplayBridge({onCapabilities:applyCapabilities,onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+displayBridge=createDisplayBridge({onCapabilities:applyCapabilities,onAck:(a)=>{ackCard=a.card===true;},onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));clock.refit();apps.updateSettings({...readSettings(),...savedSettings});fitFooter();

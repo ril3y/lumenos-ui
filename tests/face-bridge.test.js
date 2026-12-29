@@ -168,3 +168,18 @@ test('API3 fallback: a platform that ignores ?schema=2 delivers schema 1, render
       {page:'home',asleep:false,why:'home'},'no rules at minute '+minute);
   }finally{b.stop();}
 });
+
+test('bridge reports whether control advertises the card receipt (feed ack.card), false on failure',async()=>{
+  const feeds=[{display:{schema:1,generation:'a'.repeat(32),seq:1,entries:[]},ack:{card:true}},
+    {display:{schema:1,generation:'a'.repeat(32),seq:2,entries:[]}},null,
+    {display:{schema:1,generation:'a'.repeat(32),seq:3,entries:[]},ack:{card:'yes'}}];
+  const seen=[];let i=0;
+  const fetchImpl=async(url)=>{
+    if(!String(url).includes('/api/display'))return {ok:false,status:404,text:async()=>''};
+    const f=feeds[i++];return f?{ok:true,text:async()=>JSON.stringify(f)}:{ok:false,status:503,text:async()=>''};};
+  const bridge=createDisplayBridge({surface:{apply(){}},fetchImpl,interval:1,now:()=>0,monotonic:()=>0,onFace:()=>{},onAck:a=>seen.push(a.card)});
+  bridge.start();
+  for(let n=0;n<200&&seen.length<4;n++)await new Promise(r=>setTimeout(r,2));
+  bridge.stop();
+  assert.deepEqual(seen.slice(0,4),[true,false,false,false]);
+});

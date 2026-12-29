@@ -21,7 +21,7 @@
  *   Control lets an installed app play sound only while a fresh ACK shows its exact card revision and
  *   generation, so a card that is not provably on glass is simply left out of the body.
  *
- * Body: {indicator_seq, voice_seq, indicator, voice, card?}. Unpainted, or isVisible()!==true at the moment of sending
+ * Body: {indicator_seq, voice_seq, indicator, voice, card?}; card only while cardAccepted() is true. Unpainted, or isVisible()!==true at the moment of sending
  * (document hidden, layer gone, renderer knows the display is asleep): both surfaces go out as 'hidden'. Clock,
  * timers and frames are injected for tests (fake clock). send(body) is fire-and-forget. */
 export const ACTIVE_MS=1000,IDLE_MS=5000,FALLBACK_MS=300;
@@ -31,7 +31,7 @@ const ID=/^[A-Za-z0-9_-]{1,64}$/,GENERATION=/^[0-9a-f]{32}$/;
 const cardOf=v=>v&&ID.test(v.publisher)&&ID.test(v.id)&&Number.isSafeInteger(v.revision)&&v.revision>=1&&GENERATION.test(v.generation)
   ?{publisher:v.publisher,id:v.id,revision:v.revision,generation:v.generation}:null;
 const sameCard=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
+export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,cardAccepted=()=>false,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
   let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false,card=null;
   function emit(){
     if(stopped||!drawn)return;
@@ -46,7 +46,9 @@ export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,
       const body={indicator_seq:drawn.indicator_seq,voice_seq:drawn.voice_seq,indicator:cap('indicator'),voice:cap('voice')};
       // The card only when its own commit was painted and visible, and no newer commit is taking it away.
       // cardVisible() is the send-time check that nothing protected covers it (apps/card-gate.js).
-      if(seen&&drawn.card&&cardVisible()===true&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
+      // cardAccepted(): control advertised the receipt (feed ack.card). An older control takes exactly the four
+      // legacy keys and refuses anything else, so without it the body keeps the legacy shape.
+      if(seen&&drawn.card&&cardAccepted()===true&&cardVisible()===true&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
       send(body);
     }
     // A live card keeps the 1 s cadence: control trusts a card receipt for at most 2 s.
