@@ -469,5 +469,7 @@ test('notice title echo needs a whole-phrase match',async()=>{
   assert.equal(echoes('Carbon monoxide detected','Car'),false);
   assert.equal(echoes('Garage2 open','Garage'),false);
   assert.equal(echoes('Ölstand niedrig','Öl'),false);
+  assert.equal(echoes('Car\u{1D483}on monoxide','Car'),false,'astral letter after the prefix');
+  assert.equal(echoes('Cafe\u0301 open','Cafe'),false,'combining mark after the prefix');
   assert.equal(echoes('anything',''),true);
 });

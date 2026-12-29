@@ -34,7 +34,7 @@ export function tableColumns(data,width,font,short=false){
 export function echoes(text,title){
   if(!title)return true;
   const t=text.toLowerCase(),head=title.toLowerCase();
-  return t===head||t.startsWith(head)&&!/[\p{L}\p{N}]/u.test(t.charAt(head.length));
+  return t===head||t.startsWith(head)&&!/^[\p{L}\p{N}\p{M}]/u.test(t.slice(head.length));
 }
 const titleFor={text:'Message',list:'List',image:'Image',gallery:'Gallery',table:'Table',media:'Video',audio:'Sound',notify:'Notice'};
 export function createDisplayCard({host,clock=()=>performance.now(),capabilities={},emit=()=>({ok:false}),onDismiss=()=>{},bounds=null,onLayout=()=>{},remainingFor=null}) {
