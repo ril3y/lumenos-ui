@@ -265,3 +265,18 @@ test('card ACK: voice commits keep the current card',()=>{
   r.committed({indicator_seq:2,voice_seq:0,indicator:'shown'});c.paint();c.paint();
   assert.deepEqual(sent.at(-1),{indicator_seq:2,voice_seq:0,indicator:'shown',voice:'hidden',card:{...CARD,state:'shown'}});
 });
+test('card ACK: a live card keeps the 1 s heartbeat even with voice idle (control trusts a receipt for 2 s)',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),...c});
+  r.committed({indicator_seq:1,voice_seq:0,active:false});r.card(CARD);c.paint();c.paint();
+  const from=sent.length;c.advance(6000);
+  const beats=sent.slice(from-1).filter(s=>s.card);
+  for(let i=1;i<beats.length;i++)assert.ok(beats[i].at-beats[i-1].at<=ACTIVE_MS,JSON.stringify(beats.map(b=>b.at)));
+  assert.ok(beats.length>=6);
+  r.card(null);c.paint();c.paint();const n=sent.length;c.advance(4999);assert.equal(sent.length,n,'no card: back to the 5 s idle cadence');
+});
+test('card ACK: cardVisible() false at send time leaves the card out; voice surfaces unchanged',()=>{
+  const c=clock(),sent=[];let clear=true;const r=createAckReporter({send:b=>sent.push(b),cardVisible:()=>clear,...c});
+  r.committed({indicator_seq:1,voice_seq:0,indicator:'shown'});r.card(CARD);c.paint();c.paint();
+  assert.ok(sent.at(-1).card);clear=false;c.advance(ACTIVE_MS);
+  assert.deepEqual(sent.at(-1),{indicator_seq:1,voice_seq:0,indicator:'shown',voice:'hidden'});
+});

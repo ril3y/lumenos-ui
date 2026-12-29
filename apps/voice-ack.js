@@ -11,7 +11,7 @@
  *        after that paint was produced. Only then is the state "drawn" and the ACK sent (immediately).
  *     -> a hidden document never runs rAF: after FALLBACK_MS the ACK goes out anyway with both surfaces 'hidden',
  *        so control learns the truth instead of timing out.
- *   heartbeat: the last drawn state is re-sent every ACTIVE_MS (1 s) while a glyph or modal is live, every IDLE_MS
+ *   heartbeat: the last drawn state is re-sent every ACTIVE_MS (1 s) while a glyph, modal or card is live, every IDLE_MS
  *     (5 s) otherwise. A commit that is still waiting for its paint never leaks into a heartbeat.
  *   visibility(): re-send now (a hidden->visible flip, the display falling asleep, or the reverse).
  *
@@ -31,7 +31,7 @@ const ID=/^[A-Za-z0-9_-]{1,64}$/,GENERATION=/^[0-9a-f]{32}$/;
 const cardOf=v=>v&&ID.test(v.publisher)&&ID.test(v.id)&&Number.isSafeInteger(v.revision)&&v.revision>=1&&GENERATION.test(v.generation)
   ?{publisher:v.publisher,id:v.id,revision:v.revision,generation:v.generation}:null;
 const sameCard=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-export function createAckReporter({send,isVisible=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
+export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
   let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false,card=null;
   function emit(){
     if(stopped||!drawn)return;
@@ -45,10 +45,12 @@ export function createAckReporter({send,isVisible=()=>true,frame=cb=>requestAnim
       const cap=k=>!seen?'hidden':same&&drawn[k]==='shown'&&pending[k]!=='shown'?'hidden':drawn[k];
       const body={indicator_seq:drawn.indicator_seq,voice_seq:drawn.voice_seq,indicator:cap('indicator'),voice:cap('voice')};
       // The card only when its own commit was painted and visible, and no newer commit is taking it away.
-      if(seen&&drawn.card&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
+      // cardVisible() is the send-time check that nothing protected covers it (apps/card-gate.js).
+      if(seen&&drawn.card&&cardVisible()===true&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
       send(body);
     }
-    beat=setTimer(emit,drawn.active?ACTIVE_MS:IDLE_MS);
+    // A live card keeps the 1 s cadence: control trusts a card receipt for at most 2 s.
+    beat=setTimer(emit,drawn.active||drawn.card?ACTIVE_MS:IDLE_MS);
   }
   // The fallback lands painted=false; the double-rAF (even if it is late) upgrades to painted=true.
   function land(id,painted){

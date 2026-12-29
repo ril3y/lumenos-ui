@@ -20,6 +20,7 @@ import {forecastView} from "./apps/weather.js";
 import {createFace,formatTime,formatDate} from "./apps/face.js";
 import {createVoiceOverlay} from "./apps/voice-overlay.js";
 import {createAckReporter} from "./apps/voice-ack.js";
+import {createCardGate,PROTECTED_SELECTOR} from "./apps/card-gate.js";
 import {postVoiceAck,createIndicatorPoller} from "./apps/voice-transport.js";
 import {createClockOverlay,createClockAck,postClockAck} from "./apps/clock-overlay.js";
 import {createSetupCard} from "./apps/setup-card.js";
@@ -50,9 +51,15 @@ face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 // Visible = the document is shown, the layer is in it, and this renderer does not know the panel is dark
 // (state.json awake:false from pollState). Control is the authority on awake (contract 7.2); this only never claims more.
 let displayAwake=true;
-const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected&&displayAwake});
+const protectedOpen=()=>!!document.querySelector(PROTECTED_SELECTOR);
+const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected&&displayAwake,
+  cardVisible:()=>!protectedOpen()});
 const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
-cardSink=(card)=>voiceAck.card(card);
+// The ringing clock alert and the voice modal cover the card: no card receipt while either is open.
+const cardGate=createCardGate({reporter:voiceAck,isProtected:protectedOpen,observe:(sync)=>{
+  const watch=new MutationObserver(sync);
+  for(const id of ['clockLayer','voiceLayer'])watch.observe(byId(id),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});}});
+cardSink=(card)=>cardGate.set(card);
 document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 // Light indicator poll (/api/display/indicator): 200 ms while the meter is live, 500 ms while thinking or armed (a
 // wake must be drawn well inside control's 1.5 s ACK wait); off otherwise. The 1 s display poll always carries the
