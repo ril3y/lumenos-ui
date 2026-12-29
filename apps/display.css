@@ -246,3 +246,33 @@
 .display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice {display:flex;align-items:flex-start;gap:16px;width:fit-content;max-width:100%;margin-left:auto;padding:0;overflow:visible;}
 .display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice::before {position:static;flex:0 0 14px;margin:.45em 0 0;}
 .display-surface[data-layout=regions-v2] .typed-display[data-placement=toast] .display-notice-text {min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--toast-lines,1);overflow:hidden;overflow-wrap:anywhere;}
+
+/* ── Card text structure (2026-12-28) ──────────────────────────────────────────
+   Headings step up the brief's ladder from the body size (read 36 → 48, glance 48 → 64);
+   a level-3 heading is the quiet 28 px label. Lists hang their markers so wrapped lines
+   align; numbers are tabular and muted. A quote is indented muted text with a thin accent
+   mark, not a box. */
+.typed-display { --md-body:var(--type-glance); --md-up:var(--type-title); }
+.typed-display[data-size=read] { --md-body:var(--type-read); --md-up:var(--type-glance); }
+.typed-display .display-body h3.md-h1 { font-size:var(--md-up); font-weight:650; line-height:1.12; letter-spacing:-.01em; margin:.6em 0 .3em; text-wrap:balance; }
+.typed-display .display-body h3.md-h2 { font-size:var(--md-body); font-weight:650; line-height:1.2; margin:.7em 0 .25em; }
+.typed-display .display-body h3.md-h3 { font-size:var(--type-meta); font-weight:600; line-height:1.3; letter-spacing:.04em; color:var(--muted); margin:.9em 0 .2em; }
+.typed-display .display-body>h3:first-child { margin-top:0; }
+.typed-display .display-body p { margin:0 0 .55em; }
+.typed-display .display-body ul,.typed-display .display-body ol { margin:0 0 .55em; padding:0 0 0 1.25em; }
+.typed-display .display-body li { padding-left:.25em; margin:0 0 .2em; }
+.typed-display .display-body ul>li::marker { color:var(--accent); }
+.typed-display .display-body ol>li::marker { color:var(--muted); font-variant-numeric:tabular-nums; font-weight:600; }
+.typed-display .display-body blockquote { margin:.2em 0 .6em; padding:0 0 0 .7em; color:var(--muted); font-style:italic;
+  box-shadow:inset 3px 0 0 rgb(193 243 226 / .55); }
+.typed-display .display-body code { font-family:ui-monospace,"DejaVu Sans Mono",monospace; font-size:.85em; color:var(--accent); }
+.typed-display .display-body>:last-child { margin-bottom:0; }
+
+/* A notification line: its title leads in the heavier weight, its source trails quietly. */
+.typed-display .display-notice-title { font-weight:700; }
+.typed-display .display-notice-source { color:var(--muted); font-weight:450; }
+/* Table cells follow the content-sized columns; the key column stays a touch brighter. */
+.typed-display .display-table td:first-child { font-weight:550; }
+/* A long title never crowds the message out of a one-line toast: it takes at most 40 % of
+   the line and ends with an ellipsis. */
+.typed-display .display-notice-title { display:inline-block; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
