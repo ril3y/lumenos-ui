@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {AppRegistry,createContextStore,freshRecord,sensorSnapshot} from "../apps/framework.js";
 import {weatherView,forecastView,weatherIcon} from "../apps/weather.js";
 import {parseMarkdown,parseInline,liveCards,spanStyle} from "../apps/markdown.js";
-import {tideView,tidePoint,tideCurve} from "../apps/tides.js";
+import {tideView,tidePoint,tideCurve,tideDot} from "../apps/tides.js";
 import {SwipeDetector,GestureRouter,LocalHandAdapter} from "../apps/gestures.js";
 import {createAppShell,quietHoursActive} from "../apps/shell.js";
 
@@ -78,6 +78,10 @@ test("Tide dot sits on the drawn curve: low at the ends, high in the middle",()=
     assert.ok(tideCurve(200).includes(`${point.x.toFixed(1)} ${point.y.toFixed(1)}`)||
       tideCurve(1000).includes(`${point.x.toFixed(1)} ${point.y.toFixed(1)}`),`phase ${p} on curve`);
     assert.ok(point.x>=4&&point.x<=196&&point.y>=4&&point.y<=32);}
+});
+test("Tide dot is a zero-length round stroke at the curve point, so stretching cannot make it an oval",()=>{
+  for(const p of [0,.25,.5,.75,1]){const point=tidePoint(p);
+    assert.equal(tideDot(p),`M${point.x.toFixed(1)} ${point.y.toFixed(1)}h0.01`);}
 });
 test("Tides requires fresh feed and phase in bounds",()=>{
   const ctx={conditionsStatus:"live",conditions:{tide:{text:"Rising",loc:"Station",phase:.5}}};
