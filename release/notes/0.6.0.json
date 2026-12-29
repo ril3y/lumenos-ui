@@ -1,0 +1,15 @@
+{
+ "title": "Round tide dot, alarms and timers, clearer cards",
+ "items": [
+  "Until you first sign in, the mirror shows its setup address and a QR code: open it on a phone or computer on the same Wi-Fi",
+  "The setup card shows the certificate fingerprint so you can confirm the browser warning is this mirror",
+  "Weather and tides that fail to refresh show as unavailable and are retried soon, instead of an old forecast shown as current",
+  "Sleep time and quiet hours keep working on a mirror whose LumenOS is older than this update",
+  "The tide dot stays a round circle when the tide curve is stretched to fit",
+  "Alarms and timers: the next alarm shows at the bottom of the face, timers have a panel, and a ringing alarm can't be covered",
+  "Agent cards read better: headings, lists and quotes, tables sized to their content, and toasts that show their whole line",
+  "The mirror confirms when an app's playing card is really on screen, so apps can't play hidden behind the clock or voice",
+  "Pictures sent through the API show only when the mirror can really draw them",
+  "Builds from a developer channel are supported (signed, with dev in the version) when developer mode is on"
+ ]
+}
