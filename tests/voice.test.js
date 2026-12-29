@@ -230,3 +230,38 @@ test('overlay ACK: a malformed indicator keeps the glyph drawn but is never conf
   assert.deepEqual([sent.at(-1).indicator_seq,sent.at(-1).indicator],[6,'hidden']);assert.equal(o.surfaces().indicator,'hidden');
   assert.equal(o.activity(),'armed','the glyph itself stays on glass');
 });
+
+// ── card receipts (installed apps may play sound only while their card is on glass) ─────────────────────────
+const CARD={publisher:'app_boo',id:'playing',revision:3,generation:'0123456789abcdef0123456789abcdef'};
+test('card ACK: carried only after the commit that placed it was painted and visible',()=>{
+  const c=clock(),sent=[];let shown=true;const r=createAckReporter({send:b=>sent.push(b),isVisible:()=>shown,...c});
+  r.card(CARD);assert.equal(sent.length,0,'no voice state yet: no seqs to send, nothing goes out');
+  r.committed({indicator_seq:1,voice_seq:0,indicator:'cleared',voice:'cleared'});
+  c.paint();assert.equal(sent.length,0);c.paint();
+  assert.deepEqual(sent.at(-1).card,{...CARD,state:'shown'});
+  shown=false;r.visibility();c.advance(FALLBACK_MS);
+  assert.equal('card' in sent.at(-1),false,'a hidden page never confirms a card');
+});
+test('card ACK: a new revision waits for its paint; taking the card away is reported at once',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();
+  assert.equal(sent.at(-1).card.revision,3);
+  const n=sent.length;r.card({...CARD,revision:4});
+  assert.equal(sent.length,n+1,'the old revision is withdrawn immediately');assert.equal('card' in sent.at(-1),false);
+  c.paint();c.paint();assert.equal(sent.at(-1).card.revision,4);
+  r.card(null);assert.equal('card' in sent.at(-1),false,'removal never waits for a paint');
+  c.paint();c.paint();assert.equal('card' in sent.at(-1),false);
+});
+test('card ACK: malformed cards are never sent',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});
+  for(const bad of [{...CARD,generation:'x'},{...CARD,revision:0},{...CARD,publisher:'a/b'},{...CARD,id:''},{publisher:'app_boo'}]){
+    r.card(bad);c.paint();c.paint();assert.equal('card' in sent.at(-1),false,JSON.stringify(bad));
+  }
+});
+test('card ACK: voice commits keep the current card',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),...c});
+  r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();
+  r.committed({indicator_seq:2,voice_seq:0,indicator:'shown'});c.paint();c.paint();
+  assert.deepEqual(sent.at(-1),{indicator_seq:2,voice_seq:0,indicator:'shown',voice:'hidden',card:{...CARD,state:'shown'}});
+});

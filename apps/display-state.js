@@ -35,6 +35,8 @@ export function createDisplayQueue({clock=()=>performance.now()}={}) {
   };
   return {
     show(publisher,message){prune();return put(publisher,message);},snapshot,
+    // The control frame generation the entries came from (random per control process), or null.
+    generation:()=>generation,
     clear:dismiss,dismiss, // Owner can always dismiss.
     clearAll(){for(const row of entries.values())dismiss(row.publisher,row.message.id);entries.clear();},
     apply(frame){

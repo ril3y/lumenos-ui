@@ -41,7 +41,9 @@ const apps = createAppShell({fullHost:byId("fullApp"),onScene:cycle,
 apps.mountHome({weather:byId("weather"),tides:byId("tideWidget")});
 const agentHost=byId('agentDisplay');let displayBridge;
 let face=null;
-const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>displayBridge?.dismiss(publisher,id),onGeometry:(g)=>face?.onGeometry(g)});
+// The placed foreground card goes to the voice ACK reporter (created below), which confirms its paint.
+let cardSink=()=>{};
+const agentDisplay=apps.attachDisplay({host:agentHost,onDismiss:(publisher,id)=>displayBridge?.dismiss(publisher,id),onGeometry:(g)=>face?.onGeometry(g),onCard:(card)=>cardSink(card)});
 /* Owner-placed face (apps/face.js): DEFAULT until the image serves one; an invalid face also renders DEFAULT. */
 face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 /* Voice (mirror-notes/voice-first-class-contract.md 1, 3): mic glyph + voice modal, ACKed after the paint. */
@@ -50,6 +52,7 @@ face=createFace({root,screen,store:apps.store,display:agentDisplay,byId});
 let displayAwake=true;
 const voiceAck=createAckReporter({send:(body)=>{postVoiceAck(body);},isVisible:()=>document.visibilityState!=='hidden'&&byId('voiceLayer').isConnected&&displayAwake});
 const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
+cardSink=(card)=>voiceAck.card(card);
 document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 // Light indicator poll (/api/display/indicator): 200 ms while the meter is live, 500 ms while thinking or armed (a
 // wake must be drawn well inside control's 1.5 s ACK wait); off otherwise. The 1 s display poll always carries the
