@@ -51,7 +51,10 @@ export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,
       if(seen&&drawn.card&&cardAccepted()===true&&cardVisible()===true&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
       // The epoch is a fresh full-surface paint barrier, not the display-frame sequence.
       // A changed/withdrawn epoch is withheld immediately until its own double-rAF lands.
-      if(seen&&epochAccepted()===true&&drawn.epoch&&drawn.epoch===epoch&&(!pending||pending.epoch===drawn.epoch))body.epoch=drawn.epoch;
+      // The current-epoch and pending-epoch checks intentionally overlap: neither a held epoch change
+      // nor a stale pending snapshot can authorize restoration alone. The commit token also withholds
+      // the epoch while any newer surface/seq commit awaits paint, even if its epoch is unchanged.
+      if(seen&&epochAccepted()===true&&drawn.epoch&&drawn.epoch===epoch&&(!pending||pending.epoch===drawn.epoch&&drawn.id===token))body.epoch=drawn.epoch;
       send(body);
     }
     // A live card keeps the 1 s cadence: control trusts a card receipt for at most 2 s.
