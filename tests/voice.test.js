@@ -292,3 +292,61 @@ test('card ACK: the default reporter never sends a card',()=>{
   r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();c.advance(3000);
   assert.ok(sent.length&&sent.every(b=>!('card' in b)));
 });
+
+test('paint epoch: epoch-only change needs a new double paint and withdraws old proof immediately',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown',voice:'cleared'});
+  c.paint();assert.equal(sent.length,0);c.paint();assert.equal(sent.at(-1).epoch,'a'.repeat(32));
+  r.epoch('b'.repeat(32));assert.equal('epoch' in sent.at(-1),false);
+  c.paint();assert.equal('epoch' in sent.at(-1),false);c.paint();assert.equal(sent.at(-1).epoch,'b'.repeat(32));
+});
+test('paint epoch: hidden/fallback/unadvertised commits never prove restoration',()=>{
+  const c=clock(),sent=[];let visible=false,accepted=true;
+  const r=createAckReporter({send:b=>sent.push(b),isVisible:()=>visible,epochAccepted:()=>accepted,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown'});
+  c.advance(FALLBACK_MS);assert.equal('epoch' in sent.at(-1),false,'advertised but unpainted hidden fallback');
+  c.advance(ACTIVE_MS*3);assert.ok(sent.length>=4);
+  assert.ok(sent.every(b=>!('epoch' in b)&&b.indicator==='hidden'),'hidden fallback heartbeats cannot prove restoration');
+  // Even if a throttled browser delivers rAF while hidden, visibility still gates proof.
+  c.paint();c.paint();c.advance(ACTIVE_MS);assert.ok(sent.every(b=>!('epoch' in b)));
+  visible=true;r.visibility();const from=sent.length;c.advance(ACTIVE_MS);
+  assert.ok(sent.length>from,'heartbeat after visibility returns, before repaint');
+  assert.ok(sent.slice(from).every(b=>!('epoch' in b)),'old paint/fallback cannot confirm a newly visible page');
+  c.paint();c.paint();assert.equal(sent.at(-1).epoch,'a'.repeat(32));
+  accepted=false;r.epoch(null);assert.equal('epoch' in sent.at(-1),false);
+  assert.deepEqual(Object.keys(sent.at(-1)).sort(),['indicator','indicator_seq','voice','voice_seq']);
+});
+test('paint epoch: takeover support stays fresh at idle, malformed and withdrawn epochs stay legacy',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'cleared',voice:'cleared'});c.paint();c.paint();
+  c.advance(6000);assert.equal(sent.length,7);assert.ok(sent.every(x=>x.epoch==='a'.repeat(32)));
+  r.epoch('bad');assert.equal('epoch' in sent.at(-1),false);c.paint();c.paint();
+  const count=sent.length;c.advance(4999);assert.equal(sent.length,count);
+});
+
+
+test('paint epoch: change between rAF callbacks discards the earlier epoch paint',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown'});
+  c.paint();r.epoch('b'.repeat(32));c.paint();
+  assert.equal(sent.length,0,'old second frame cannot land the superseded epoch');
+  c.paint();assert.equal(sent.at(-1).epoch,'b'.repeat(32));assert.ok(sent.every(b=>b.epoch!=='a'.repeat(32)));
+});
+test('paint epoch: an indicator commit mid-rAF replaces the epoch commit with its new seq',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown'});c.paint();c.paint();
+  r.epoch('b'.repeat(32));c.paint();
+  r.committed({indicator_seq:2,voice_seq:2,indicator:'shown'});c.paint();
+  assert.ok(sent.every(b=>b.epoch!=='b'.repeat(32)),'stale second rAF cannot confirm the old indicator seq');
+  c.paint();assert.deepEqual([sent.at(-1).indicator_seq,sent.at(-1).epoch],[2,'b'.repeat(32)]);
+  assert.ok(sent.every(b=>b.epoch!=='b'.repeat(32)||b.indicator_seq===2));
+});
+test('paint epoch: heartbeat while a newer indicator awaits paint omits the epoch even when unchanged',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown',active:true});c.paint();c.paint();
+  c.advance(ACTIVE_MS-100);r.committed({indicator_seq:2,voice_seq:2,indicator:'shown',active:true});c.advance(100);
+  assert.equal(sent.at(-1).indicator_seq,1,'last painted seq is still the heartbeat baseline');
+  assert.equal('epoch' in sent.at(-1),false,'a full-surface restoration proof waits for the new commit');
+  c.advance(FALLBACK_MS-100);assert.equal('epoch' in sent.at(-1),false,'fallback is not a paint');
+  c.paint();c.paint();assert.deepEqual([sent.at(-1).indicator_seq,sent.at(-1).epoch],[2,'a'.repeat(32)]);
+});

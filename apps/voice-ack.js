@@ -31,8 +31,8 @@ const ID=/^[A-Za-z0-9_-]{1,64}$/,GENERATION=/^[0-9a-f]{32}$/;
 const cardOf=v=>v&&ID.test(v.publisher)&&ID.test(v.id)&&Number.isSafeInteger(v.revision)&&v.revision>=1&&GENERATION.test(v.generation)
   ?{publisher:v.publisher,id:v.id,revision:v.revision,generation:v.generation}:null;
 const sameCard=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,cardAccepted=()=>false,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
-  let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false,card=null;
+export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,cardAccepted=()=>false,epochAccepted=()=>false,frame=cb=>requestAnimationFrame(cb),setTimer=setTimeout,clearTimer=clearTimeout}){
+  let drawn=null,pending=null,token=0,beat=null,fallback=null,stopped=false,card=null,epoch=null;
   function emit(){
     if(stopped||!drawn)return;
     clearTimer(beat);
@@ -49,10 +49,16 @@ export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,
       // cardAccepted(): control advertised the receipt (feed ack.card). An older control takes exactly the four
       // legacy keys and refuses anything else, so without it the body keeps the legacy shape.
       if(seen&&drawn.card&&cardAccepted()===true&&cardVisible()===true&&(!pending||sameCard(pending.card,drawn.card)))body.card={...drawn.card,state:'shown'};
+      // The epoch is a fresh full-surface paint barrier, not the display-frame sequence.
+      // A changed/withdrawn epoch is withheld immediately until its own double-rAF lands.
+      // The current-epoch and pending-epoch checks intentionally overlap: neither a held epoch change
+      // nor a stale pending snapshot can authorize restoration alone. The commit token also withholds
+      // the epoch while any newer surface/seq commit awaits paint, even if its epoch is unchanged.
+      if(seen&&epochAccepted()===true&&drawn.epoch&&drawn.epoch===epoch&&(!pending||pending.epoch===drawn.epoch&&drawn.id===token))body.epoch=drawn.epoch;
       send(body);
     }
     // A live card keeps the 1 s cadence: control trusts a card receipt for at most 2 s.
-    beat=setTimer(emit,drawn.active||drawn.card?ACTIVE_MS:IDLE_MS);
+    beat=setTimer(emit,drawn.active||drawn.card||drawn.epoch&&epochAccepted()===true?ACTIVE_MS:IDLE_MS);
   }
   // The fallback lands painted=false; the double-rAF (even if it is late) upgrades to painted=true.
   function land(id,painted){
@@ -63,17 +69,22 @@ export function createAckReporter({send,isVisible=()=>true,cardVisible=()=>true,
   function commit(state){
     if(stopped)return;
     const id=++token;
-    pending={indicator_seq:state.indicator_seq??null,voice_seq:state.voice_seq??null,indicator:surface(state.indicator),voice:surface(state.voice),active:state.active===true,card};
+    pending={indicator_seq:state.indicator_seq??null,voice_seq:state.voice_seq??null,indicator:surface(state.indicator),voice:surface(state.voice),active:state.active===true,card,epoch};
     clearTimer(fallback);fallback=setTimer(()=>land(id,false),FALLBACK_MS);
     frame(()=>frame(()=>land(id,true)));
     if(drawn&&(drawn.indicator_seq===pending.indicator_seq&&drawn.voice_seq===pending.voice_seq&&
-       ['indicator','voice'].some(k=>drawn[k]==='shown'&&pending[k]!=='shown')||drawn.card&&!sameCard(drawn.card,card)))emit();
+       ['indicator','voice'].some(k=>drawn[k]==='shown'&&pending[k]!=='shown')||drawn.card&&!sameCard(drawn.card,card)||drawn.epoch!==pending.epoch))emit();
   }
   return {
     committed:commit,
     card(value){
       const next=cardOf(value);if(sameCard(next,card))return;card=next;
       const base=pending||drawn;if(base)commit(base);  // before any voice state there are no seqs to send
+    },
+    epoch(value){
+      const next=typeof value==='string'&&GENERATION.test(value)?value:null;
+      if(next===epoch)return;epoch=next;
+      const base=pending||drawn;if(base)commit(base);
     },
     // Visibility flipped: re-confirm the paint (a hidden document drew nothing; a shown one must prove it again).
     visibility(){const s=pending||drawn;if(s)commit(s);},
