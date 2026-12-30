@@ -292,3 +292,29 @@ test('card ACK: the default reporter never sends a card',()=>{
   r.committed({indicator_seq:1,voice_seq:0});r.card(CARD);c.paint();c.paint();c.advance(3000);
   assert.ok(sent.length&&sent.every(b=>!('card' in b)));
 });
+
+test('paint epoch: epoch-only change needs a new double paint and withdraws old proof immediately',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push(b),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown',voice:'cleared'});
+  c.paint();assert.equal(sent.length,0);c.paint();assert.equal(sent.at(-1).epoch,'a'.repeat(32));
+  r.epoch('b'.repeat(32));assert.equal('epoch' in sent.at(-1),false);
+  c.paint();assert.equal('epoch' in sent.at(-1),false);c.paint();assert.equal(sent.at(-1).epoch,'b'.repeat(32));
+});
+test('paint epoch: hidden/fallback/unadvertised commits never prove restoration',()=>{
+  const c=clock(),sent=[];let visible=false,accepted=false;
+  const r=createAckReporter({send:b=>sent.push(b),isVisible:()=>visible,epochAccepted:()=>accepted,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'shown'});
+  c.advance(FALLBACK_MS);assert.equal('epoch' in sent.at(-1),false);
+  c.paint();c.paint();assert.equal('epoch' in sent.at(-1),false);
+  visible=true;r.visibility();c.paint();c.paint();assert.equal('epoch' in sent.at(-1),false);
+  accepted=true;r.visibility();c.paint();c.paint();assert.equal(sent.at(-1).epoch,'a'.repeat(32));
+  accepted=false;r.epoch(null);assert.equal('epoch' in sent.at(-1),false);
+  assert.deepEqual(Object.keys(sent.at(-1)).sort(),['indicator','indicator_seq','voice','voice_seq']);
+});
+test('paint epoch: takeover support stays fresh at idle, malformed and withdrawn epochs stay legacy',()=>{
+  const c=clock(),sent=[];const r=createAckReporter({send:b=>sent.push({...b,at:c.now()}),epochAccepted:()=>true,...c});
+  r.epoch('a'.repeat(32));r.committed({indicator_seq:1,voice_seq:2,indicator:'cleared',voice:'cleared'});c.paint();c.paint();
+  c.advance(6000);assert.equal(sent.length,7);assert.ok(sent.every(x=>x.epoch==='a'.repeat(32)));
+  r.epoch('bad');assert.equal('epoch' in sent.at(-1),false);c.paint();c.paint();
+  const count=sent.length;c.advance(4999);assert.equal(sent.length,count);
+});

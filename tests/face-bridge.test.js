@@ -183,3 +183,18 @@ test('bridge reports whether control advertises the card receipt (feed ack.card)
   bridge.stop();
   assert.deepEqual(seen.slice(0,4),[true,false,false,false]);
 });
+
+test('bridge negotiates epoch explicitly, validates paint epoch and withdraws on failure',async()=>{
+  const frame={schema:1,generation:'a'.repeat(32),seq:1,entries:[]};
+  const feeds=[{display:{...frame,paint_epoch:'b'.repeat(32)},ack:{epoch:true}},
+    {display:{...frame,paint_epoch:'bad'},ack:{epoch:true}},
+    {display:frame,ack:{epoch:'true'}},null];
+  const seen=[];let i=0;
+  const fetchImpl=async(url)=>{
+    if(!String(url).includes('/api/display'))return {ok:false,status:404,text:async()=>''};
+    const f=feeds[i++];return f?{ok:true,text:async()=>JSON.stringify(f)}:{ok:false,status:503,text:async()=>''};};
+  const bridge=createDisplayBridge({surface:{apply(){}},fetchImpl,interval:1,onFace:()=>{},
+    onAck:a=>seen.push([a.epoch,a.paint_epoch])});
+  bridge.start();for(let n=0;n<200&&seen.length<4;n++)await new Promise(r=>setTimeout(r,2));bridge.stop();
+  assert.deepEqual(seen.slice(0,4),[[true,'b'.repeat(32)],[true,null],[false,null],[false,null]]);
+});

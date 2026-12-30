@@ -79,7 +79,8 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       const raw=await response.text();if(raw.length>1048576)throw Error('Display feed too large');
       const value=JSON.parse(raw);if(stopped)return;
       // What /ack accepts beyond the four legacy keys: only a control that advertises ack.card takes the card receipt.
-      try{onAck({card:value.ack?.card===true});}catch{}
+      try{onAck({card:value.ack?.card===true,epoch:value.ack?.epoch===true,
+        paint_epoch:typeof value.display?.paint_epoch==='string'&&/^[0-9a-f]{32}$/.test(value.display.paint_epoch)?value.display.paint_epoch:null});}catch{}
       // Voice (contract section 3): indicator/voice ride the same feed. Delivered before the cards so a bad card
       // frame can never hold back the mic glyph. Top level, or inside display for a control that nests them.
       const nest=value.display&&typeof value.display==='object'?value.display:{};
@@ -95,7 +96,7 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       onSettings(value.settings,value.revision);onStatus('connected');
       try{onSetup({ok:true,setup:value.setup});}catch{}
       onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
-    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}try{onAck({card:false});}catch{}}}
+    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}try{onAck({card:false,epoch:false,paint_epoch:null});}catch{}}}
     finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,typeof interval==='function'?interval():interval);}}
   }
   return {
