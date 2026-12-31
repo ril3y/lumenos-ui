@@ -31,7 +31,7 @@ spec.loader.exec_module(M)
 GEN = 'c' * 32
 RUN = 'app-' + '5' * 32
 IDLE = {'indicator': {'kind': None, 'seq': 1}, 'voice': {'state': 'idle', 'request_id': None, 'seq': 0, 'text': None, 'level': None},
-        'ack': {'card': True}}
+        'ack': {'card': True, 'stage': True}}
 STAGE = {'publisher': 'app_boo', 'id': 'playing', 'revision': 1, 'seconds': 2}
 MEDIA = {'/api/stage/clip': ('clip', 'video/mp4'), '/api/stage/poster': ('poster', 'image/png')}
 # In the page: for every ACK that carries the card, record what the stage layer had on glass at that moment.
@@ -196,7 +196,8 @@ def clip_run(browser, server, media):
     s.k.page.wait_for_timeout(300)   # let the routed ACK reach this side
     receipts = s.k.page.evaluate('window.__receipts')
     assert s.card_acks() and receipts, 'receipt after the first frame'
-    assert s.card_acks()[0]['card'] == {'publisher': 'app_boo', 'id': 'playing', 'revision': 1, 'generation': GEN, 'state': 'shown'}
+    assert s.card_acks()[0]['card'] == {'publisher': 'app_boo', 'id': 'playing', 'revision': 1, 'generation': GEN, 'state': 'shown', 'stage': True}
+    assert all(v['card'].get('stage') is True for v in s.card_acks()), 'every stage receipt carries the marker'
     assert all(r == {'hidden': False, 'mode': 'video', 'frame': True, 'poster': False} for r in receipts), receipts
     s.k.run(1000)
     assert s.look()['paused'], 'the page never starts playback itself'
@@ -256,6 +257,7 @@ def poster_run(browser, server, media):
     assert not view['running'] and view['animation'] == 'none', view
     s.k.page.wait_for_timeout(300)   # let the routed ACK reach this side
     receipts = s.k.page.evaluate('window.__receipts')
+    assert all(v['card'].get('stage') is True for v in s.card_acks())
     assert s.card_acks() and all(r == {'hidden': False, 'mode': 'poster', 'frame': False, 'poster': True} for r in receipts), receipts
     s.playing = True
     s.k.run(500)
@@ -293,6 +295,7 @@ def older_os_run(browser, server, media):
     view = s.look()
     assert view['hidden'] and view['children'] == 0 and view['cards'] == 1, view
     assert len(s.card_acks()) >= 2, 'the plain card receipt is unchanged'
+    assert all('stage' not in v['card'] for v in s.card_acks()), 'an ordinary card never carries the stage marker'
     assert not server.hits, server.hits
     s.close()
 

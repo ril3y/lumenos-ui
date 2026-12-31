@@ -3,7 +3,9 @@
  *
  *   An ordinary card goes straight to the gate, as before.
  *   A stage card (the feed's stage names exactly the placed card) starts the stage layer and is withheld from the
- *   gate until the layer reports that app content is painted (ready). Any teardown or failure withdraws it again.
+ *   gate until the layer reports that app content is painted (ready); it then goes with stage:true, which the ACK
+ *   reporter sends as card.stage so control can tell this receipt from a plain card's. Any teardown or failure
+ *   withdraws it again.
  *   A card that has been a stage card is never confirmed as a plain card afterwards: without the layer its sound
  *   has no picture, so the receipt stays off and the OS stops the run.
  *
@@ -26,7 +28,7 @@ export function createStageCards({stage,gate,nameOf=()=>''}){
       usedKey=key;
       if(stage.key()!==null&&stage.key()!==key)stage.clear('superseded');
       stage.show({key,seconds:wanted.seconds,name:nameOf(card)});
-      gate.set(readyKey===key?card:null);return;
+      gate.set(readyKey===key?{...card,stage:true}:null);return;
     }
     if(stage.key()!==null)stage.clear(wanted?'card-gone':'feed');
     gate.set(card&&key!==usedKey?card:null);

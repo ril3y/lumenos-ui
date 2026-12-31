@@ -3,9 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createStage,appPlaying,stripText,CLIP_URL,POSTER_URL,LOAD_MS,TAIL_MS,STALL_MS,POLL_MS,STATUS_GRACE_MS} from '../apps/stage.js';
+import {createStage,appPlaying,stripText,CLIP_URL,POSTER_URL,LOAD_MS,TAIL_MS,STALL_MS,POLL_MS,STATUS_GRACE_MS,READY_CAP_MS} from '../apps/stage.js';
 import {createStageCards,appName} from '../apps/stage-card.js';
 import {createCardGate} from '../apps/card-gate.js';
+import {createAckReporter} from '../apps/voice-ack.js';
 import {parseStage} from '../apps/display-bridge.js';
 import {fetchMediaStatus,MEDIA_STATUS_URL} from '../apps/stage-status.js';
 
@@ -74,7 +75,7 @@ test('stage: ready only after loadeddata and two painted frames; hidden until th
   video.fire('loadeddata');assert.equal(r.host.hidden,false);assert.equal(r.host.attrs['data-mode'],'video');
   assert.deepEqual(r.events,[],'not at loadeddata');
   r.paint();assert.deepEqual(r.events,[],'not after one frame');
-  r.paint();assert.deepEqual(r.events,[['ready','k1']]);assert.equal(r.stage.state(),'ready');
+  r.paint();await settle();assert.deepEqual(r.events,[["ready","k1"]]);assert.equal(r.stage.state(),'ready');
   assert.equal(video.plays,0,'paused on the first frame');
   const strip=r.host.children.at(-1);assert.equal(strip.className,'stage-strip');assert.equal(strip.textContent,'Boo · Stop from the Apps page');
   assert.equal(r.host.style.values['--stage-seconds'],'6s');
@@ -97,7 +98,7 @@ test('stage: poster fallback on video error, with the receipt only after the pos
   const image=r.find('img');assert.equal(image.src,POSTER_URL);assert.equal(r.stage.mode(),'poster');assert.equal(r.host.hidden,true);
   r.paint();r.paint();assert.deepEqual(r.events,[]);
   image.fire('load');assert.equal(r.host.hidden,false);assert.equal(r.host.attrs['data-mode'],'poster');assert.deepEqual(r.events,[]);
-  r.paint();assert.deepEqual(r.events,[]);r.paint();assert.deepEqual(r.events,[['ready','k1']]);
+  r.paint();assert.deepEqual(r.events,[]);r.paint();await settle();assert.deepEqual(r.events,[["ready","k1"]]);
   assert.deepEqual(r.host.children.map(c=>c.className),['stage-poster','stage-flash','stage-strip']);
   assert.ok(!('data-run' in r.host.attrs),'the animation waits for the sound');
   r.status=PLAYING;await r.advance(POLL_MS);assert.equal(r.stage.state(),'playing');assert.ok('data-run' in r.host.attrs);
@@ -110,7 +111,7 @@ test('stage: poster fallback when no first frame arrives in 1.5 s, or the clip h
   await r.advance(LOAD_MS-1);assert.equal(r.find('img'),undefined);
   await r.advance(1);assert.equal(r.find('img').src,POSTER_URL);assert.equal(video.parent,null);
   video.fire('loadeddata');r.paint();r.paint();assert.deepEqual(r.events,[],'a late first frame of the dropped clip is ignored');
-  r.find('img').fire('load');r.paint();r.paint();assert.deepEqual(r.events,[['ready','k1']]);
+  r.find('img').fire('load');r.paint();r.paint();await settle();assert.deepEqual(r.events,[["ready","k1"]]);
   const s=rig();s.stage.show(SHOW);const audioOnly=s.find('video');audioOnly.videoWidth=0;audioOnly.fire('loadeddata');
   assert.equal(s.host.hidden,true);assert.equal(s.stage.mode(),'poster');assert.equal(s.find('img').src,POSTER_URL);
 });
@@ -119,7 +120,7 @@ test('stage: an error between the first frame and its paint still falls back, an
   const r=rig();r.stage.show(SHOW);const video=r.find('video');
   video.fire('loadeddata');assert.equal(r.host.hidden,false);video.fire('error');
   assert.equal(r.host.hidden,true);r.paint();r.paint();assert.deepEqual(r.events,[]);
-  r.find('img').fire('load');r.paint();r.paint();assert.deepEqual(r.events,[['ready','k1']]);
+  r.find('img').fire('load');r.paint();r.paint();await settle();assert.deepEqual(r.events,[["ready","k1"]]);
 });
 
 test('stage: a rejected play() falls back to the poster; the frame stays until the poster is in',async()=>{
@@ -128,7 +129,7 @@ test('stage: a rejected play() falls back to the poster; the frame stays until t
   assert.equal(video.plays,1);assert.equal(r.stage.mode(),'poster');assert.equal(video.parent,r.host,'last frame still shown');
   const image=r.find('img');image.fire('load');
   assert.equal(video.parent,null);assert.equal(r.host.children[0],image);assert.ok('data-run' in r.host.attrs,'already playing: animate at once');
-  r.paint();r.paint();assert.deepEqual(r.events,[['ready','k1']],'ready is reported once');
+  r.paint();r.paint();await settle();assert.deepEqual(r.events,[["ready","k1"]],'ready is reported once');
   const s=rig();const v2=await toReady(s);v2.play=()=>{throw new Error('sync');};
   s.status=PLAYING;await s.advance(POLL_MS);assert.equal(s.stage.mode(),'poster');
   await s.advance(LOAD_MS);gone(s);assert.deepEqual(s.events.slice(1),[['fail','k1','poster-timeout'],['done','k1','poster-timeout']],'no poster either: receipt withdrawn');
@@ -199,8 +200,39 @@ test('stage: no second run while one is live, no replay of a used key, fresh ele
     const s=rig();assert.equal(s.stage.show(bad),false,JSON.stringify(bad));assert.equal(s.made.length,0);}
 });
 
+test('stage: an earlier app run still playing at ready is foreign: it neither starts nor ends this run',async()=>{
+  const OLD={state:'playing',request_id:'app-'+'0'.repeat(32)};
+  const r=rig({status:OLD});const video=await toReady(r);
+  await r.advance(1000);assert.equal(video.plays,0,'the earlier run playing is not this run starting');assert.equal(r.stage.state(),'ready');
+  r.status=IDLE;await r.advance(500);assert.equal(r.stage.state(),'ready','the earlier run stopping does not end this one');assert.equal(video.plays,0);
+  r.status=PLAYING;await r.advance(POLL_MS);assert.equal(video.plays,1);assert.equal(r.stage.state(),'playing');
+  r.status=IDLE;await r.advance(POLL_MS);gone(r);assert.deepEqual(r.events.at(-1),['done','k1','status']);
+  // The earlier run hands straight over to this one, with no idle poll between.
+  const s=rig({status:OLD});const v2=await toReady(s);s.status=PLAYING;await s.advance(POLL_MS);assert.equal(v2.plays,1);
+  s.status=OLD;await s.advance(POLL_MS);gone(s);assert.deepEqual(s.events.at(-1),['done','k1','status'],'another id playing means this run left playing');
+  // Own run replaced by a different app run while playing: also an end.
+  const t=rig();await toPlaying(t);t.status={state:'playing',request_id:'app-'+'9'.repeat(32)};await t.advance(POLL_MS);gone(t);
+});
+
+test('stage: no receipt until the status has answered once; a run not ready inside the cap fails',async()=>{
+  const r=rig({status:new Error('down')});r.stage.show(SHOW);const video=r.find('video');
+  video.fire('loadeddata');r.paint();r.paint();await settle();
+  assert.equal(r.host.hidden,false);assert.deepEqual(r.events,[],'painted, but an earlier run cannot be ruled out yet');
+  await r.advance(500);assert.deepEqual(r.events,[]);assert.ok(r.statusCalls>=4,'asks again');
+  r.status=IDLE;await r.advance(POLL_MS);assert.deepEqual(r.events,[['ready','k1']]);
+  await r.advance(READY_CAP_MS);assert.equal(r.stage.state(),'ready','the cap is off once ready');
+  const s=rig({status:null});s.stage.show(SHOW);s.find('video').fire('loadeddata');s.paint();s.paint();
+  await s.advance(READY_CAP_MS-1);assert.equal(s.stage.state(),'loading');assert.equal(s.host.hidden,false);
+  await s.advance(1);gone(s);assert.deepEqual(s.events,[['fail','k1','ready-timeout'],['done','k1','ready-timeout']]);
+  // Revealed, but the two frames never come (a page that stopped painting): the cap still takes the layer down.
+  const t=rig();t.stage.show(SHOW);t.find('video').fire('loadeddata');assert.equal(t.host.hidden,false);
+  await t.advance(READY_CAP_MS-1);assert.equal(t.stage.state(),'loading');await t.advance(1);
+  gone(t);assert.deepEqual(t.events,[['fail','k1','ready-timeout'],['done','k1','ready-timeout']]);assert.equal(t.statusCalls,0);
+  assert.equal(READY_CAP_MS,LOAD_MS*2+1000);
+});
+
 test('stage: status judgement and strip text',()=>{
-  assert.equal(appPlaying(PLAYING),true);
+  assert.equal(appPlaying(PLAYING),RUN);
   for(const v of [IDLE,{state:'playing',request_id:null},{state:'playing',request_id:'app-short'},{state:'playing',request_id:'q_'+'1'.repeat(32)},{state:'stopping',request_id:RUN}])assert.equal(appPlaying(v),false,JSON.stringify(v));
   for(const v of [null,undefined,'playing',[],{},{state:1}])assert.equal(appPlaying(v),null,JSON.stringify(v));
   assert.equal(stripText('Boo'),'Boo · Stop from the Apps page');assert.equal(stripText(''),'Stop from the Apps page');assert.equal(stripText(null),'Stop from the Apps page');
@@ -219,7 +251,7 @@ test('feed stage parsing: malformed values are null, an absent key is inert',()=
     assert.equal(parseStage(bad),null,JSON.stringify(bad));
 });
 
-const CARD={publisher:'app_boo',id:'playing',revision:3,generation:'a'.repeat(32)},WANT={publisher:'app_boo',id:'playing',revision:3,seconds:6};
+const CARD={publisher:'app_boo',id:'playing',revision:3,generation:'a'.repeat(32)},WANT={publisher:'app_boo',id:'playing',revision:3,seconds:6},STAGED={...CARD,stage:true};
 function cards(){
   const got=[],calls=[];let live=null,cards=null;const used=new Set();
   const stage={key:()=>live,show:(v)=>{calls.push(['show',v]);if(live||used.has(v.key))return false;used.add(v.key);live=v.key;return true;},
@@ -234,26 +266,50 @@ test('stage card: no receipt before the layer is ready; withdrawn on any teardow
   c.cards.card(CARD);
   assert.deepEqual(c.calls,[['show',{key:JSON.stringify(['a'.repeat(32),'app_boo','playing',3]),seconds:6,name:'Boo'}]]);
   assert.equal(c.got.at(-1),null,'placed text card alone is not confirmed');assert.ok(c.got.every(v=>v===null));
-  c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),CARD);
+  c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),STAGED);
   c.end();assert.equal(c.got.at(-1),null,'layer gone: receipt withdrawn');
   c.cards.feed(WANT);c.cards.card({...CARD});assert.equal(c.got.at(-1),null,'same run is not restarted or confirmed');
   c.cards.feed(null);assert.equal(c.got.at(-1),null,'stage cleared with the card still placed: still no plain receipt');
   c.cards.card(null);assert.equal(c.got.at(-1),null);
 });
 test('stage card: feed loss tears down; a new revision or a new control generation is a new run',()=>{
-  const c=cards();c.cards.feed(WANT);c.cards.card(CARD);c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),CARD);
+  const c=cards();c.cards.feed(WANT);c.cards.card(CARD);c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),STAGED);
   c.cards.feed(null);assert.deepEqual(c.calls.at(-1),['clear','feed']);assert.equal(c.key(),null);assert.equal(c.got.at(-1),null);
   const next={...CARD,revision:4};c.cards.feed({...WANT,revision:4});assert.equal(c.key(),null,'the placed card is still revision 3');
-  c.cards.card(next);assert.ok(c.key().includes(',4]'));assert.equal(c.got.at(-1),null);c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),next);
+  c.cards.card(next);assert.ok(c.key().includes(',4]'));assert.equal(c.got.at(-1),null);c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),{...next,stage:true});
   const reborn={...CARD,revision:3,generation:'b'.repeat(32)};c.cards.feed(WANT);
   assert.deepEqual(c.calls.at(-1),['clear','card-gone'],'the stage no longer names the placed card');
   c.cards.card(reborn);assert.ok(c.key().includes('bbbb'),'revision 3 again after a control restart still runs');
-  c.cards.ready('stale-key');assert.equal(c.got.at(-1),null);c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),reborn);
+  c.cards.ready('stale-key');assert.equal(c.got.at(-1),null);c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),{...reborn,stage:true});
 });
 test('stage card: with no stage in the feed every card passes straight to the gate (older OS)',()=>{
   const c=cards();c.cards.feed(null);c.cards.card(CARD);assert.deepEqual(c.got.at(-1),CARD);
   c.cards.feed({...WANT,publisher:'app_other'});assert.deepEqual(c.got.at(-1),CARD,'a stage for another card does not hold this one');
   c.cards.card(null);assert.equal(c.got.at(-1),null);assert.deepEqual(c.calls,[]);
+});
+
+test('stage receipt marker: card.stage only for a ready stage card, only to a control that advertises it',()=>{
+  // The real stage layer, card rule, gate and ACK reporter together, on fake frames.
+  const sent=[],frames=[];let accepted=true,cards=null;
+  const reporter=createAckReporter({send:b=>sent.push(b),cardAccepted:()=>true,stageAccepted:()=>accepted,frame:f=>frames.push(f),setTimer:()=>0,clearTimer:()=>{}});
+  const paint=()=>{for(let i=0;i<2;i++)for(const f of frames.splice(0))f();};
+  const fake={live:null,key(){return this.live;},show(v){if(this.live)return false;this.live=v.key;return true;},clear(){const k=this.live;this.live=null;if(k)cards.done(k);}};
+  cards=createStageCards({stage:fake,gate:createCardGate({reporter,isProtected:()=>false})});
+  reporter.committed({indicator_seq:1,voice_seq:0,indicator:'cleared',voice:'cleared'});paint();
+  const shown={publisher:'app_boo',id:'playing',revision:3,generation:'a'.repeat(32),state:'shown'};
+  cards.card(CARD);paint();assert.deepEqual(sent.at(-1).card,shown,'an ordinary card: no marker');
+  cards.card(null);paint();
+  cards.feed(WANT);cards.card(CARD);paint();assert.ok(sent.length>0&&!('card' in sent.at(-1)),'stage card before the layer is ready: no receipt at all');
+  cards.ready(fake.key());assert.ok(!('card' in sent.at(-1)),'not before its own paint');
+  paint();assert.deepEqual(sent.at(-1).card,{...shown,stage:true});
+  accepted=false;reporter.visibility();paint();assert.deepEqual(sent.at(-1).card,shown,'a control that does not advertise ack.stage never gets the key');
+  accepted=true;reporter.visibility();paint();assert.deepEqual(sent.at(-1).card,{...shown,stage:true});
+  fake.clear();assert.ok(!('card' in sent.at(-1)),'teardown: the receipt goes at once');
+  paint();assert.ok(!('card' in sent.at(-1)));
+  cards.feed(null);paint();assert.ok(!('card' in sent.at(-1)),'and does not come back as a plain card');
+  const other={...CARD,publisher:'app_creak',revision:1};cards.card(other);paint();
+  assert.deepEqual(sent.at(-1).card,{...shown,publisher:'app_creak',revision:1},'the next ordinary card has no marker');
+  for(const junk of ['true',1,{},null])assert.ok(!('stage' in JSON.parse(JSON.stringify((()=>{reporter.card({...other,revision:2,stage:junk});paint();return sent.at(-1).card;})()))),'only boolean true');
 });
 
 test('media status transport: one fixed read-only GET, null on any failure',async()=>{

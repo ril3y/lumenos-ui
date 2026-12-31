@@ -25,8 +25,8 @@ for(const shape of ['expires_in_ms','legacy']){
  * same frame, strictly parsed, null when absent (an older OS) and null as soon as a poll fails. */
 test('bridge replay: stage is delivered before the cards, parsed strictly, and dropped on feed failure',async()=>{
   const STAGE={publisher:'app_boo',id:'playing',revision:2,seconds:6};
-  let feed={},offline=false,status=200;const seen=[],order=[];
-  const bridge=createDisplayBridge({surface:{apply(){order.push('cards');}},interval:1,onStage:(v)=>{seen.push(v);order.push('stage');},fetchImpl:async(path)=>{
+  let feed={},offline=false,status=200;const seen=[],order=[],acks=[];
+  const bridge=createDisplayBridge({surface:{apply(){order.push('cards');}},interval:1,onStage:(v)=>{seen.push(v);order.push('stage');},onAck:(a)=>acks.push(a),fetchImpl:async(path)=>{
     if(offline)throw Error('synthetic daemon unavailable');
     assert.ok(path===DISPLAY_URL||path.startsWith('/api/face'),path);
     return {ok:status===200,text:async()=>JSON.stringify({display:{schema:1,generation:'g',seq:1,entries:[]},settings:{},...feed})};
@@ -42,7 +42,9 @@ test('bridge replay: stage is delivered before the cards, parsed strictly, and d
     for(const bad of [{...STAGE,publisher:'agent'},{...STAGE,revision:'2'},{...STAGE,revision:0},{...STAGE,seconds:16},{...STAGE,seconds:0},{...STAGE,id:'../x'},[STAGE],'app_boo',true])
       assert.equal(await next({stage:bad}),null,JSON.stringify(bad));
     assert.deepEqual(await next({stage:STAGE}),STAGE);
-    offline=true;seen.length=0;await wait();assert.ok(seen.length>0&&seen.every(v=>v===null),'feed down: stage cleared');
+    feed={stage:STAGE,ack:{card:true,stage:true}};await wait();assert.equal(acks.at(-1).stage,true,'ack.stage advertised');
+    feed={stage:STAGE,ack:{card:true,stage:1}};await wait();assert.equal(acks.at(-1).stage,false);
+    offline=true;seen.length=0;await wait();assert.ok(seen.length>0&&seen.every(v=>v===null),'feed down: stage cleared');assert.equal(acks.at(-1).stage,false);
     offline=false;assert.deepEqual(await next({stage:STAGE}),STAGE);
     status=503;seen.length=0;await wait();assert.ok(seen.length>0&&seen.every(v=>v===null),'refused poll: stage cleared');
   }finally{bridge.stop();}
