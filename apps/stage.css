@@ -1,0 +1,31 @@
+/* Stage layer (apps/stage.js): an installed app's clip or poster over the whole panel for one run. Outside .screen,
+   above the face, cards and Stage bar (100-101), below the clock layer (990) and the voice layer (1000): a ringing
+   alarm, the voice modal and the mic glyph still win. --su is one pixel of the 1080x1920 canvas. */
+.stage-layer { --su: calc(min(100vw, 56.25vh) / 1080); position:fixed; inset:0; z-index:900; overflow:hidden; background:#000; pointer-events:none; }
+.stage-layer[hidden] { display:none !important; }
+.stage-clip, .stage-poster { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
+.stage-flash { position:absolute; inset:0; background:#fff; opacity:0; }
+/* Platform strip: top margin, for the whole run. The bottom safe margin (y 1860-1920) is the mic glyph's. */
+.stage-strip {
+  position:absolute; left:50%; top:calc(28 * var(--su)); transform:translateX(-50%); margin:0;
+  max-width:calc(960 * var(--su)); box-sizing:border-box; padding:calc(10 * var(--su)) calc(24 * var(--su));
+  border-radius:calc(26 * var(--su)); background:rgba(0, 0, 0, .72); color:#f4f2ee;
+  font-family:"Manrope", system-ui, sans-serif; font-size:calc(28 * var(--su)); font-weight:500; line-height:1.15; letter-spacing:.01em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+/* Poster mode: slow push-in, a hard flash and zoom at 74% of the run (where a scare's hit lands), then fade.
+   Plain transform and opacity keyframes only (WPE WebKit). --stage-seconds is the run's length. */
+.stage-layer[data-run] .stage-poster { animation:stage-poster-run var(--stage-seconds, 6s) linear both; }
+.stage-layer[data-run] .stage-flash { animation:stage-flash-run var(--stage-seconds, 6s) linear both; }
+@keyframes stage-poster-run {
+  0% { transform:scale(1); opacity:1; }
+  73% { transform:scale(1.12); opacity:1; }
+  75% { transform:scale(1.9); opacity:1; }
+  92% { transform:scale(2); opacity:1; }
+  100% { transform:scale(2.05); opacity:0; }
+}
+@keyframes stage-flash-run {
+  0%, 73% { opacity:0; }
+  74% { opacity:.9; }
+  79%, 100% { opacity:0; }
+}
