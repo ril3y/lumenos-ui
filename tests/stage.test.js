@@ -231,6 +231,33 @@ test('stage: no receipt until the status has answered once; a run not ready insi
   assert.equal(READY_CAP_MS,LOAD_MS*2+1000);
 });
 
+test('stage: a video error while the pre-ready status read is out gives no receipt until the poster is painted',async()=>{
+  for(const answer of ['pending','unknown']){
+    const r=rig({status:answer==='unknown'?null:IDLE});let release=null;
+    const host=r.host;
+    const stage=answer==='unknown'?r.stage:createStage({host,fetchStatus:()=>new Promise(done=>{release=()=>done(IDLE);}),
+      onReady:(key)=>r.events.push(['ready',key]),onFail:(key,reason)=>r.events.push(['fail',key,reason]),onDone:(key,reason)=>r.events.push(['done',key,reason]),
+      frame:r.frame,setTimer:r.setTimer,clearTimer:r.clearTimer,now:()=>0});
+    stage.show(SHOW);const video=r.find('video');video.fire('loadeddata');r.paint();r.paint();await settle();
+    if(answer==='unknown')await r.advance(250);
+    assert.deepEqual(r.events,[],answer);video.fire('error');assert.equal(host.hidden,true);
+    if(answer==='pending'){release();await settle();}else{r.status=IDLE;await r.advance(300);}
+    assert.deepEqual(r.events,[],answer+': the status answered, but nothing is on glass');assert.equal(stage.state(),'loading');
+    const image=r.find('img');image.fire('load');assert.equal(host.hidden,false);r.paint();r.paint();
+    if(answer==='pending'){await settle();release();}
+    await settle();await r.advance(answer==='unknown'?POLL_MS:0);
+    assert.deepEqual(r.events,[['ready','k1']],answer+': ready once, with the poster up');assert.equal(host.hidden,false);assert.equal(stage.mode(),'poster');
+  }
+  // The same, with the poster failing: onFail, never ready.
+  const r=rig({status:null});r.stage.show(SHOW);const video=r.find('video');video.fire('loadeddata');r.paint();r.paint();await r.advance(250);
+  video.fire('error');r.status=IDLE;await r.advance(300);assert.deepEqual(r.events,[]);
+  r.find('img').fire('error');gone(r);await r.advance(5000);r.paint();r.paint();await settle();
+  assert.deepEqual(r.events,[['fail','k1','poster-error'],['done','k1','poster-error']]);
+  const s=rig({status:null});s.stage.show(SHOW);const v2=s.find('video');v2.fire('loadeddata');s.paint();s.paint();await s.advance(250);
+  v2.fire('error');s.status=IDLE;await s.advance(LOAD_MS);gone(s);
+  assert.deepEqual(s.events,[['fail','k1','poster-timeout'],['done','k1','poster-timeout']]);
+});
+
 test('stage: status judgement and strip text',()=>{
   assert.equal(appPlaying(PLAYING),RUN);
   for(const v of [IDLE,{state:'playing',request_id:null},{state:'playing',request_id:'app-short'},{state:'playing',request_id:'q_'+'1'.repeat(32)},{state:'stopping',request_id:RUN}])assert.equal(appPlaying(v),false,JSON.stringify(v));

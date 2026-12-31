@@ -66,11 +66,14 @@ export function createStage({host,fetchStatus,onReady=()=>{},onFail=()=>{},onDon
   /* A run's sound cannot start before its receipt, so an app run that is playing now is an earlier one: its id
    * is remembered as foreign and never counts as this run's. No receipt until the status has answered. */
   async function settle(r){
-    if(!live(r)||state!=='loading')return;
+    if(!live(r)||state!=='loading'||host.hidden||!(r.mode==='video'?r.clipUp:r.posterUp))return;
     let playing=null;
     try{playing=appPlaying(await fetchStatus());}catch{}
     if(!live(r)||state!=='loading')return;
-    if(playing===null){r.poll=setTimer(()=>settle(r),POLL_MS);return;}
+    // The picture that was painted may be gone by now (a video error while the status was out hides the layer
+    // for the poster): no receipt without it. The poster's own paint calls settle again.
+    if(host.hidden||!(r.mode==='video'?r.clipUp:r.posterUp))return;
+    if(playing===null){clearTimer(r.poll);r.poll=setTimer(()=>settle(r),POLL_MS);return;}
     r.foreign=playing||null;ready(r);
   }
   function ready(r){
