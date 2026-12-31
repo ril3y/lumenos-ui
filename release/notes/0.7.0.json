@@ -1,0 +1,10 @@
+{
+ "title": "Full-screen app video",
+ "items": [
+  "An installed app you have approved for the whole screen can now fill the mirror with its video while its sound plays",
+  "A small line at the top names the app and says how to stop it for the whole time it plays",
+  "The sound starts only after the picture is really on screen, and the picture goes as soon as the sound stops",
+  "If the mirror cannot play the video it shows the app's still picture with motion instead",
+  "Alarms, the voice panel and the microphone light still show on top"
+ ]
+}

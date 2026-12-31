@@ -20,10 +20,23 @@
  * onCapabilities({ok, challenge, assets, generation}) reports media-v1 display.capability_challenge and display.assets of
  * every good poll, and {ok:false} after a failed poll (the renderer then turns images off).
  * onSetup({ok, setup}) reports the new-owner setup guidance object of every poll (ok:true) and every failed poll
- * (ok:false, so the face drops a shown address instead of keeping a stale one). */
+ * (ok:false, so the face drops a shown address instead of keeping a stale one).
+ * onStage(stage) reports the feed's `stage` of every good poll, before the cards: {publisher, id, revision, seconds}
+ * while an installed app's full-screen run is live, else null. Absent (an older OS) or malformed in any way -> null,
+ * and null after a failed poll, so the stage layer never outlives its feed. */
 export const DISPLAY_URL='/api/display?schema=2',FACE_URL='/api/face?schema=2';
 const FACE_TAG=/^[rp][0-9]{1,12}$/,PREVIEW_CAP_MS=120000,SPENT_MAX=16;
-export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},onCapabilities=()=>{},onAck=()=>{},interval=1000,
+const STAGE_PUBLISHER=/^app_[A-Za-z0-9_-]{1,60}$/,STAGE_ID=/^[A-Za-z0-9_-]{1,64}$/,STAGE_MAX_S=15;
+/* Strict: a plain object with an app publisher, a card id, an integer revision >= 1 and 0 < seconds <= 15. */
+export function parseStage(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))return null;
+  const {publisher,id,revision,seconds}=value;
+  if(typeof publisher!=='string'||!STAGE_PUBLISHER.test(publisher)||typeof id!=='string'||!STAGE_ID.test(id))return null;
+  if(!Number.isSafeInteger(revision)||revision<1)return null;
+  if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<=0||seconds>STAGE_MAX_S)return null;
+  return {publisher,id,revision,seconds};
+}
+export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},onCapabilities=()=>{},onAck=()=>{},onStage=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
   let stopped=false,timer=null,busy=false,frame=null,controller=null,faceBusy=false,faceFailed=null,faceController=null;
   // shown: key of what onFace last applied (undefined before the first frame, null for DEFAULT-by-no-tag).
@@ -90,13 +103,15 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       try{onClock({ok:true,clock:nest.clock??value.clock,started});}catch{}
       try{onCapabilities({ok:true,challenge:nest.capability_challenge??value.capability_challenge,assets:nest.assets??value.assets,
         generation:typeof nest.generation==='string'||typeof nest.generation==='number'?String(nest.generation):null});}catch{}
+      // Stage (full-screen app run): before the cards, so the card it names is never confirmed as a plain card first.
+      try{onStage(parseStage(value.stage??nest.stage));}catch{}
       const previous=frame;frame=value.display;
       try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;
       onSettings(value.settings,value.revision);onStatus('connected');
       try{onSetup({ok:true,setup:value.setup});}catch{}
       onGeneration(typeof generation==='string'||typeof generation==='number'?String(generation):null);syncFace(value.face_tag,typeof generation==='string'||typeof generation==='number'?String(generation):null);
-    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}try{onAck({card:false,epoch:false,paint_epoch:null});}catch{}}}
+    }catch{if(!stopped){onStatus('unavailable');try{onSetup({ok:false});}catch{}try{onClock({ok:false});}catch{}try{onCapabilities({ok:false});}catch{}try{onAck({card:false,epoch:false,paint_epoch:null});}catch{}try{onStage(null);}catch{}}}
     finally{clearTimeout(timeout);busy=false;if(!stopped){expirePreview();timer=setTimeout(poll,typeof interval==='function'?interval():interval);}}
   }
   return {

@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="apps/voice.css">
 <link rel="stylesheet" href="apps/clock.css">
 <link rel="stylesheet" href="apps/setup.css">
+<link rel="stylesheet" href="apps/stage.css">
 </head>
 <body>
 <!-- Portrait mirror display. Layers back-to-front:
@@ -88,6 +89,8 @@
 </section>
 
 <!-- Voice (platform-drawn, above everything, outside .screen so the sleep fade never hides the mic glyph) -->
+<!-- Stage layer (apps/stage.js): an app's full-screen clip for one run; under the clock and voice layers -->
+<div id="stageLayer" class="stage-layer" hidden></div>
 <div id="clockLayer"></div>
 <div id="voiceLayer"></div>
 

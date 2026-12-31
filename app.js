@@ -24,6 +24,9 @@ import {createCardGate,PROTECTED_SELECTOR} from "./apps/card-gate.js";
 import {postVoiceAck,createIndicatorPoller} from "./apps/voice-transport.js";
 import {createClockOverlay,createClockAck,postClockAck} from "./apps/clock-overlay.js";
 import {createSetupCard} from "./apps/setup-card.js";
+import {createStage} from "./apps/stage.js";
+import {createStageCards,appName} from "./apps/stage-card.js";
+import {fetchMediaStatus} from "./apps/stage-status.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -60,7 +63,11 @@ const voice=createVoiceOverlay({host:byId('voiceLayer'),reporter:voiceAck});
 const cardGate=createCardGate({reporter:voiceAck,isProtected:protectedOpen,observe:(sync)=>{
   const watch=new MutationObserver(sync);
   for(const id of ['clockLayer','voiceLayer'])watch.observe(byId(id),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});}});
-cardSink=(card)=>cardGate.set(card);
+/* Full-screen app stage (apps/stage.js): a stage card is confirmed only once the layer has app content painted. */
+let stageCards=null;
+const stage=createStage({host:byId('stageLayer'),fetchStatus:()=>fetchMediaStatus(),onReady:(key)=>stageCards.ready(key),onDone:(key)=>stageCards.done(key)});
+stageCards=createStageCards({stage,gate:cardGate,nameOf:(card)=>appName(agentDisplay.queue.snapshot().find(r=>r.publisher===card.publisher&&r.message.id===card.id)?.message)});
+cardSink=(card)=>stageCards.card(card);
 document.addEventListener('visibilitychange',()=>voiceAck.visibility());
 // Light indicator poll (/api/display/indicator): 200 ms while the meter is live, 500 ms while thinking or armed (a
 // wake must be drawn well inside control's 1.5 s ACK wait); off otherwise. The 1 s display poll always carries the
@@ -86,7 +93,7 @@ function applyCapabilities(feed){
   agentDisplay.setCapabilities({imageAssets:assets.images,galleryAssets:assets.galleries});
   if(feed.ok)capabilityReporter.observe({challenge:feed.challenge,controlGeneration:feed.generation});
 }
-displayBridge=createDisplayBridge({onCapabilities:applyCapabilities,onAck:(a)=>{ackCard=a.card===true;ackEpoch=a.epoch===true;voiceAck.epoch(ackEpoch?a.paint_epoch:null);},onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
+displayBridge=createDisplayBridge({onCapabilities:applyCapabilities,onStage:(value)=>stageCards.feed(value),onAck:(a)=>{ackCard=a.card===true;ackEpoch=a.epoch===true;voiceAck.epoch(ackEpoch?a.paint_epoch:null);},onClock:(feed)=>feed.ok?clock.apply(feed.clock,feed.started):clock.unavailable(),onSetup:(feed)=>feed.ok?setupCard.apply(feed.setup):setupCard.unavailable(),onVoice:(feed)=>{voice.apply(feed);voicePoll.kick();},surface:agentDisplay,onFace:(doc,tag)=>{face.apply(doc,tag);wordmarkSetting();fitFooter();},
   onGeneration:(generation)=>face.setGeneration(generation),onSettings:(settings)=>{
   if(settings&&typeof settings==='object'&&!Array.isArray(settings)){
     savedSettings=settings;root.style.setProperty('--text-scale',String(settings.textScale??1));root.setAttribute('data-text-scale',String(settings.textScale??1));clock.refit();apps.updateSettings({...readSettings(),...savedSettings});fitFooter();
