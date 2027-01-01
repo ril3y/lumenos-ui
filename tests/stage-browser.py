@@ -287,6 +287,42 @@ def neither_run(browser, server):
     s.close()
 
 
+def picture_only(browser, server, media, mode):
+    """A waived card must not flash while loading, on fallback, or after local teardown."""
+    server.media, server.hits = dict(media), []
+    if mode == 'poster':
+        server.media['clip'] = None
+    s = Scene(browser, server, stage={**STAGE, 'without_card': True})
+    server.release.clear()
+    s.present()
+    s.until("!!document.querySelector('#stageLayer video, #stageLayer img')", 'loading')
+    s.k.page.wait_for_timeout(400)
+    view = s.look()
+    assert view['hidden'] and not view['cards'] and view['strip'] is None and not s.card_acks(), view
+    server.release.set()
+    s.until("window.__receipts.length > 0", 'picture-only receipt')
+    s.k.page.wait_for_timeout(300)
+    view = s.look()
+    assert not view['hidden'] and view['mode'] == mode and view['strip'] is None and not view['cards'], view
+    assert s.card_acks() and all(v['card'] == {'publisher': 'app_boo', 'id': 'playing', 'revision': 1,
+                                               'generation': GEN, 'state': 'shown', 'stage': True} for v in s.card_acks())
+    s.playing = True
+    s.k.run(500)
+    s.playing = False
+    s.k.run(500)
+    view = s.look()
+    assert view['hidden'] and not view['cards'] and not view['children'], view
+    # The same app on the next ordinary revision gets its full card and strip back.
+    s.withdraw()
+    s.k.run(1500)
+    s.entry['revision'] = 2
+    s.stage = {**STAGE, 'revision': 2}
+    s.present()
+    s.until("!document.getElementById('stageLayer').hidden", 'labelled replacement')
+    covers(s.look())
+    s.close()
+
+
 def older_os_run(browser, server, media):
     server.media, server.hits = dict(media), []
     s = Scene(browser, server, stage=None)
@@ -322,6 +358,8 @@ def main():
                 print(json.dumps({'clip_bytes': len(clip), 'clip_requests': clip_run(browser, server, media)}))
             else:
                 print('clip scenario skipped: this Chromium has no H.264 decoder')
+                picture_only(browser, server, media, 'video')
+            picture_only(browser, server, media, 'poster')
             poster_run(browser, server, media)
             neither_run(browser, server)
             older_os_run(browser, server, media)

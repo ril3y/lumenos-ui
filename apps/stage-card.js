@@ -24,14 +24,16 @@ export function createStageCards({stage,gate,nameOf=()=>''}){
   function pass(){
     const key=card?keyOf(card):null;
     const staged=!!(wanted&&card&&card.publisher===wanted.publisher&&card.id===wanted.id&&card.revision===wanted.revision);
-    if(staged){
+    const pictureOnly=card?.pictureOnly===true;
+    if(staged&&pictureOnly===(wanted.without_card===true)){
       usedKey=key;
       if(stage.key()!==null&&stage.key()!==key)stage.clear('superseded');
-      stage.show({key,seconds:wanted.seconds,name:nameOf(card)});
-      gate.set(readyKey===key?{...card,stage:true}:null);return;
+      stage.show({key,seconds:wanted.seconds,name:nameOf(card),...(pictureOnly?{withoutCard:true}:{})});
+      const {publisher,id,revision,generation}=card;
+      gate.set(readyKey===key?{publisher,id,revision,generation,stage:true}:null);return;
     }
     if(stage.key()!==null)stage.clear(wanted?'card-gone':'feed');
-    gate.set(card&&key!==usedKey?card:null);
+    gate.set(card&&!pictureOnly&&key!==usedKey?card:null);
   }
   function sync(){
     if(syncing){again=true;return;}

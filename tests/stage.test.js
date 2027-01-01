@@ -359,3 +359,43 @@ test('the stage code cannot start playback: only its two media URLs and the stat
   assert.equal([...app.matchAll(/fetchMediaStatus/g)].length,2);
   assert.ok(!/url\(|@import|src\s*:/.test(read('stage.css')),'the stylesheet loads nothing');
 });
+
+test('only literal true on the playing stage descriptor waives the label',()=>{
+  assert.deepEqual(parseStage({...WANT,without_card:true}),{...WANT,without_card:true});
+  for(const flag of [false,null,0,1,'true',[],{}]){
+    assert.deepEqual(parseStage({...WANT,without_card:flag}),WANT);
+    const r=rig();r.stage.show({...SHOW,withoutCard:flag});
+    assert.equal(r.host.children.at(-1).className,'stage-strip');
+  }
+  assert.deepEqual(parseStage({...WANT,id:'other',without_card:true}),{...WANT,id:'other'});
+  assert.deepEqual(parseStage(Object.assign(Object.create({without_card:true}),WANT)),WANT);
+  assert.deepEqual(parseStage({...WANT,message:{without_card:true}}),WANT);
+});
+
+test('picture-only placement requires matching stage intent, never a plain card receipt',()=>{
+  const c=cards(),picture={...CARD,pictureOnly:true};
+  c.cards.card(picture);
+  assert.deepEqual(c.calls,[]);assert.ok(c.got.every(v=>v===null));
+  c.cards.feed({...WANT,revision:4,without_card:true});assert.deepEqual(c.calls,[]);
+  c.cards.feed({...WANT,without_card:true});assert.equal(c.calls.at(-1)[1].withoutCard,true);
+  assert.equal(c.got.at(-1),null);
+  c.cards.ready(c.key());assert.deepEqual(c.got.at(-1),STAGED);
+  c.cards.feed(WANT);assert.equal(c.key(),null);assert.equal(c.got.at(-1),null);
+  c.cards.feed(null);assert.equal(c.got.at(-1),null);
+});
+
+test('waived video and poster omit the strip while retaining paint and teardown',async()=>{
+  for(const poster of [false,true]){
+    const r=rig();r.stage.show({...SHOW,withoutCard:true});
+    assert.deepEqual(r.host.children.map(c=>c.className),['stage-clip']);
+    if(poster){
+      r.find('video').fire('error');
+      assert.deepEqual(r.host.children.map(c=>c.className),['stage-poster','stage-flash']);
+      r.find('img').fire('load');
+    }else r.find('video').fire('loadeddata');
+    r.paint();await settle();assert.deepEqual(r.events,[]);
+    r.paint();await settle();assert.deepEqual(r.events,[['ready','k1']]);
+    r.stage.clear('withdrawn');gone(r);
+    assert.equal(r.events.at(-1)[0],'done');
+  }
+});

@@ -34,7 +34,10 @@ export function parseStage(value){
   if(typeof publisher!=='string'||!STAGE_PUBLISHER.test(publisher)||typeof id!=='string'||!STAGE_ID.test(id))return null;
   if(!Number.isSafeInteger(revision)||revision<1)return null;
   if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<=0||seconds>STAGE_MAX_S)return null;
-  return {publisher,id,revision,seconds};
+  // Only the platform's own playing run may suppress its card. Never read this from card content.
+  const result={publisher,id,revision,seconds};
+  if(id==='playing'&&Object.prototype.hasOwnProperty.call(value,'without_card')&&value.without_card===true)result.without_card=true;
+  return result;
 }
 export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},onStatus=()=>{},onFace=()=>{},onGeneration=()=>{},onVoice=()=>{},onSetup=()=>{},onClock=()=>{},onCapabilities=()=>{},onAck=()=>{},onStage=()=>{},interval=1000,
   now=()=>Date.now(),monotonic=()=>performance.now()}){
@@ -104,9 +107,10 @@ export function createDisplayBridge({surface,fetchImpl=fetch,onSettings=()=>{},o
       try{onCapabilities({ok:true,challenge:nest.capability_challenge??value.capability_challenge,assets:nest.assets??value.assets,
         generation:typeof nest.generation==='string'||typeof nest.generation==='number'?String(nest.generation):null});}catch{}
       // Stage (full-screen app run): before the cards, so the card it names is never confirmed as a plain card first.
-      try{onStage(parseStage(value.stage??nest.stage));}catch{}
+      const stage=parseStage(value.stage??nest.stage);
+      try{onStage(stage);}catch{}
       const previous=frame;frame=value.display;
-      try{surface.apply(value.display,{textScale:value.settings?.textScale??1});}catch(error){frame=previous;throw error;}
+      try{surface.apply(value.display,{textScale:value.settings?.textScale??1,stage});}catch(error){frame=previous;throw error;}
       const generation=value.display?.generation;
       onSettings(value.settings,value.revision);onStatus('connected');
       try{onSetup({ok:true,setup:value.setup});}catch{}

@@ -14,9 +14,12 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
   // The foreground card this render actually placed, from the control feed (it has a revision and the
   // frame generation), or null. Reported only on change; the ACK reporter confirms it is painted
   // before control hears it (an app may play sound only while its card is on glass).
-  function report(row){
+  // A picture-only row reserves the foreground but has no text window. Never confirm it as a plain card.
+  let picture=null;
+  function report(row,pictureOnly=false){
     const generation=queue.generation();
     const card=row&&row.revision>=1&&generation?{publisher:row.publisher,id:row.message.id,revision:row.revision,generation:String(generation)}:null;
+    if(card&&pictureOnly)card.pictureOnly=true;
     const key=JSON.stringify(card);if(key===reported)return;reported=key;onCard(card);
   }
   const capsKey=()=>['imageAssets','galleryAssets','localVideo','localAudio'].map(k=>capabilities[k]===true?1:0).join('');
@@ -72,13 +75,17 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
   function reconcile(nodes){const old=Array.from(lane.children);if(old.length!==nodes.length||old.some((x,i)=>x!==nodes[i]))lane.replaceChildren(...nodes);}
   function render(){
     if(disposed)return;
-    let rows=queue.snapshot();const foreground=rows.find(r=>r.message.placement!=='toast');
+    const snapshot=queue.snapshot();
+    const run=picture&&snapshot.find(row=>row.message.placement==='stage'&&row.publisher===picture.publisher&&
+      row.message.id===picture.id&&row.revision===picture.revision);
+    const visibleRows=()=>queue.snapshot().filter(row=>!run||row.key!==run.key);
+    let rows=run?visibleRows():snapshot;const foreground=rows.find(r=>r.message.placement!=='toast');
     const mode=foreground?.message.placement==='stage'?'stage':'ambient';
     host.setAttribute('data-mode',mode);host.setAttribute('data-layout','regions-v2');host.setAttribute('data-text-scale',String(scale));
     host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&rows.length?mode:'ambient');
     host.ownerDocument?.documentElement?.setAttribute('data-display-foreground',String(allowed&&!!foreground));
     if(!rows.length||!allowed){
-      host.hidden=true;onGeometry({mode:'ambient',foreground:false,toasts:0,main:null});report(null);
+      host.hidden=true;onGeometry({mode:'ambient',foreground:false,toasts:0,main:null});report(allowed?run:null,!!run);
       if(!rows.length){for(const v of windows.values())v.view.dispose();windows.clear();lane.replaceChildren();toasts.replaceChildren();}
       return;
     }
@@ -97,7 +104,7 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     while(notices.length>1&&notices.length*minimumToast+(notices.length-1)*8>noticeHeight){
       shed();
     }
-    rows=queue.snapshot().filter(r=>!hidden.has(r.key));
+    rows=visibleRows().filter(r=>!hidden.has(r.key));
     seenToasts=new Set(queue.snapshot().filter(r=>r.message.placement==='toast').map(r=>r.key));
     let top=notices.length?toastTop+noticeHeight+24*zoom:baseTop,foregroundHeight=bottom-top;
     let laneLeft=g.margin,laneWidth=g.laneWidth;
@@ -137,12 +144,15 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
     selected=windows.has(selected)?selected:foreground?.key||notices.at(-1)?.key;
     host.setAttribute('data-size',foreground?.message.size||'read');host.hidden=false;
     const placed=foreground&&windows.get(foreground.key)?.node;
-    report(placed&&foregroundNodes.includes(placed)?foreground:null);
+    report(run||(placed&&foregroundNodes.includes(placed)?foreground:null),!!run);
   }
   return {
     queue,
     show(publisher,message){const id=queue.show(publisher,message);selected=id;render();return id;},
-    apply(frame,settings={}){queue.apply(frame);if([.85,1,1.25,1.5].includes(settings.textScale))scale=settings.textScale;render();},tick:render,
+    apply(frame,settings={}){
+      queue.apply(frame);
+      picture=settings.stage?.without_card===true?settings.stage:null;
+      if([.85,1,1.25,1.5].includes(settings.textScale))scale=settings.textScale;render();},tick:render,
     /* Live capability changes (media-v1 display.assets): cards rebuild so an image never shows without them. */
     setCapabilities(value){const next={...capabilities,...value};if(JSON.stringify(next)===JSON.stringify(capabilities))return;capabilities=next;render();},
     setLanes(value){lanes=value&&{main:{...value.main},toast:{...value.toast},max:value.max};render();},

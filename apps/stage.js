@@ -8,7 +8,7 @@
  *   idle -> loading -> ready -> playing -> done
  *
  *   loading  <video muted playsinline preload=auto> loads CLIP_URL inside the layer while the layer stays hidden (the text card is
- *            what the room sees). `loadeddata` with a picture reveals the paused first frame; two animation frames
+ *            what the room sees unless the owner waived it). `loadeddata` with a picture reveals the paused first frame; two animation frames
  *            later it is painted: ready.
  *            Poster mode (automatic): a video `error`, a clip without a picture, or no `loadeddata` inside LOAD_MS
  *            loads POSTER_URL instead; painted the same way -> ready. No poster inside LOAD_MS -> onFail, nothing
@@ -23,7 +23,7 @@
  *            after ready), a video `error` once shown, or `stalled`/`waiting` for STALL_MS while playing. The last
  *            two also call onFail, and every teardown calls onDone, so the receipt is withdrawn with the picture.
  *
- * A platform strip ("<App> · Stop from the Apps page") stays on the layer for the whole run. It sits in the top
+ * A platform strip ("<App> · Stop from the Apps page") stays for the run unless the owner approved stage-without-card. It sits in the top
  * margin: the bottom safe margin (canvas y 1860-1920, apps/voice.css and apps/clock.css) belongs to the mic and
  * next-alarm glyphs, which draw above this layer.
  * fetchStatus() resolves the media status object, or null / rejects when it is unknown. Frames and timers are
@@ -105,7 +105,7 @@ export function createStage({host,fetchStatus,onReady=()=>{},onFail=()=>{},onDon
     if(r.mode==='poster')return;r.mode='poster';r.fallback=reason;
     clearTimer(r.load);clearTimer(r.stall);r.stall=null;
     const image=r.image=doc.createElement('img');image.className='stage-poster';image.alt='';image.decoding='sync';
-    const place=()=>{dropVideo(r);host.replaceChildren(image,r.flash,r.strip);};
+    const place=()=>{dropVideo(r);host.replaceChildren(image,r.flash,...r.labels);};
     if(state==='loading'){r.clipUp=false;host.hidden=true;host.removeAttribute('data-mode');place();}
     image.addEventListener('load',()=>{
       if(!live(r)||r.image!==image||r.posterUp)return;
@@ -138,7 +138,7 @@ export function createStage({host,fetchStatus,onReady=()=>{},onFail=()=>{},onDon
     for(const name of ['stalled','waiting'])node.addEventListener(name,stall);
     for(const name of ['playing','timeupdate'])node.addEventListener(name,moving);
     r.load=setTimer(()=>{if(mine()&&state==='loading'&&!r.clipUp)poster(r,'video-timeout');},LOAD_MS);
-    host.replaceChildren(node,r.strip);node.src=CLIP_URL;
+    host.replaceChildren(node,...r.labels);node.src=CLIP_URL;
   }
   return {
     /* Start the run `key` ({key, seconds, name}). false: a run is live, the key was already used, or bad input. */
@@ -146,9 +146,12 @@ export function createStage({host,fetchStatus,onReady=()=>{},onFail=()=>{},onDon
       const {key,seconds,name}=value||{};
       if(run||typeof key!=='string'||!key||key===lastKey||!(typeof seconds==='number'&&seconds>0&&seconds<=MAX_SECONDS))return false;
       lastKey=key;state='loading';host.hidden=true;host.replaceChildren();
-      const strip=doc.createElement('p');strip.className='stage-strip';strip.textContent=stripText(name);
+      const labels=[];
+      if(value.withoutCard!==true){
+        const strip=doc.createElement('p');strip.className='stage-strip';strip.textContent=stripText(name);labels.push(strip);
+      }
       const flash=doc.createElement('div');flash.className='stage-flash';
-      const r=run={key,seconds,mode:'video',strip,flash,video:null,image:null,clipUp:false,posterUp:false,unknownSince:null,foreign:null,ownId:null,fallback:null};
+      const r=run={key,seconds,mode:'video',labels,flash,video:null,image:null,clipUp:false,posterUp:false,unknownSince:null,foreign:null,ownId:null,fallback:null};
       r.cap=setTimer(()=>{if(live(r)&&state==='loading')end('ready-timeout',true);},READY_CAP_MS);
       video(r);return true;
     },
