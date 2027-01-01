@@ -1,0 +1,7 @@
+{
+ "title": "Optional labels for full-screen app video",
+ "items": [
+  "On a compatible OS, an app you start can hide its playing label only if you approved that exception for the app.",
+  "The microphone sign stays visible. You can stop playback from Apps on your phone."
+ ]
+}
