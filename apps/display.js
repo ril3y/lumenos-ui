@@ -80,10 +80,10 @@ export function createDisplaySurface({host,clock=()=>performance.now(),capabilit
       row.message.id===picture.id&&row.revision===picture.revision);
     const visibleRows=()=>queue.snapshot().filter(row=>!run||row.key!==run.key);
     let rows=run?visibleRows():snapshot;const foreground=rows.find(r=>r.message.placement!=='toast');
-    const mode=foreground?.message.placement==='stage'?'stage':'ambient';
+    const mode=run||foreground?.message.placement==='stage'?'stage':'ambient';
     host.setAttribute('data-mode',mode);host.setAttribute('data-layout','regions-v2');host.setAttribute('data-text-scale',String(scale));
-    host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&rows.length?mode:'ambient');
-    host.ownerDocument?.documentElement?.setAttribute('data-display-foreground',String(allowed&&!!foreground));
+    host.ownerDocument?.documentElement?.setAttribute('data-display-mode',allowed&&(run||rows.length)?mode:'ambient');
+    host.ownerDocument?.documentElement?.setAttribute('data-display-foreground',String(allowed&&!!(run||foreground)));
     if(!rows.length||!allowed){
       host.hidden=true;onGeometry({mode:'ambient',foreground:false,toasts:0,main:null});report(allowed?run:null,!!run);
       if(!rows.length){for(const v of windows.values())v.view.dispose();windows.clear();lane.replaceChildren();toasts.replaceChildren();}

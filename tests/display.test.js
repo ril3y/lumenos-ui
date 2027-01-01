@@ -486,3 +486,33 @@ test('the surface reports the foreground card it placed, with revision and frame
   surface.apply({schema:1,generation:gen,seq:2,entries:[]});assert.equal(cards.at(-1),null);
   surface.show('local',message());assert.equal(cards.at(-1),null,'a local card has no control revision to confirm');
 });
+
+test('only an exact picture-only stage suppresses its text and still occupies the stage',()=>{
+  const generation='0123456789abcdef0123456789abcdef';
+  const stage={publisher:'app_boo',id:'playing',revision:2,seconds:5,without_card:true};
+  const card=message('text',{body:'Playing label',format:'plain'},{id:'playing',placement:'stage',ttl_s:5});
+  const entry={publisher:'app_boo',revision:2,remaining_ms:5000,message:card};
+  const frame={schema:1,generation,seq:1,entries:[entry]};
+  for(const patch of [{revision:3},{publisher:'app_other'},{id:'other'},{without_card:1},{without_card:false}]){
+    const reports=[],{display,root}=surface({onCard:v=>reports.push(v)});
+    display.apply(frame,{stage:{...stage,...patch}});
+    assert.equal(root.hidden,false,JSON.stringify(patch));
+    assert.match(root.textContent,/Playing label/);
+    assert.deepEqual(reports.at(-1),{publisher:'app_boo',id:'playing',revision:2,generation});
+    display.dispose();
+  }
+  const reports=[],{display,root}=surface({onCard:v=>reports.push(v)});
+  const html=new Node('html');root.ownerDocument={documentElement:html};
+  display.apply(frame,{stage});
+  assert.equal(html.attributes['data-display-mode'],'stage');
+  assert.equal(html.attributes['data-display-foreground'],'true');
+  assert.equal(root.hidden,true);
+  assert.doesNotMatch(root.textContent,/Playing label/);
+  assert.deepEqual(reports.at(-1),{publisher:'app_boo',id:'playing',revision:2,generation,pictureOnly:true});
+  display.setVisible(false);assert.equal(reports.at(-1),null);
+  display.setVisible(true);assert.equal(reports.at(-1).pictureOnly,true);
+  display.apply({...frame,seq:2,entries:[]});
+  assert.equal(html.attributes['data-display-mode'],'ambient');
+  assert.equal(reports.at(-1),null);
+  display.dispose();
+});

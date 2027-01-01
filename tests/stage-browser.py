@@ -356,9 +356,9 @@ def main():
             probe.close()
             if h264:
                 print(json.dumps({'clip_bytes': len(clip), 'clip_requests': clip_run(browser, server, media)}))
+                picture_only(browser, server, media, 'video')
             else:
                 print('clip scenario skipped: this Chromium has no H.264 decoder')
-                picture_only(browser, server, media, 'video')
             picture_only(browser, server, media, 'poster')
             poster_run(browser, server, media)
             neither_run(browser, server)
